@@ -1,6 +1,6 @@
 import { db } from "@/db/prisma/client";
 import { verifySessionCookie } from "@/lib/auth";
-import { redirect, notFound } from "next/navigation";
+import { redirect } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { PartyAccountService } from "@/features/billing/services/PartyAccountService";

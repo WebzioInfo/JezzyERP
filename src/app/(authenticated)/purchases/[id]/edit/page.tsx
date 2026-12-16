@@ -15,7 +15,7 @@ export default async function PurchaseEditPage({ params }: { params: Promise<{ i
     const { id } = await params;
     const purchaseService = new PurchaseService();
     const vendorService = new VendorService();
-    const productService = new ProductService();
+
 
     const [purchase, vendors, products] = await Promise.all([
         purchaseService.getPurchaseById(id),

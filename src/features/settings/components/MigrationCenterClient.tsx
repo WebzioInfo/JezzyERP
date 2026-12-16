@@ -1,10 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { 
-  Upload, Database, CheckCircle2, AlertCircle, ArrowRight, XCircle, 
-  FolderOpen, FileText, RefreshCw, Play, Check, Activity 
-} from "lucide-react";
+import { Upload, Database, CheckCircle2, AlertCircle, ArrowRight, XCircle, FolderOpen, FileText, RefreshCw, Play, Activity } from "lucide-react";
 import Papa from "papaparse";
 import * as XLSX from "xlsx";
 import { Button } from "@/ui/core/Button";
@@ -99,18 +96,18 @@ interface OcrFile {
 
 export function MigrationCenterClient() {
   const [activeTab, setActiveTab] = useState<"CSV" | "OCR">("OCR");
-  
+
   // CSV Tab State
   const [step, setStep] = useState<Step>("UPLOAD");
   const [module, setModule] = useState<Module>("CLIENTS");
   const [file, setFile] = useState<File | null>(null);
   const [dryRun, setDryRun] = useState<boolean>(true);
-  
+
   const [sourceHeaders, setSourceHeaders] = useState<string[]>([]);
   const [previewData, setPreviewData] = useState<any[]>([]);
   const [mapping, setMapping] = useState<Record<string, string>>({}); // destKey -> sourceHeader
-  
-  const [isImporting, setIsImporting] = useState(false);
+
+  const [, setIsImporting] = useState(false);
   const [importResult, setImportResult] = useState<{ success: number; failed: number; logs: any[]; dryRun?: boolean } | null>(null);
 
   // OCR Tab State
@@ -121,13 +118,14 @@ export function MigrationCenterClient() {
   const [ocrLogs, setOcrLogs] = useState<string[]>([]);
   const [ocrProgress, setOcrProgress] = useState({ current: 0, total: 0 });
   const [ocrStats, setOcrStats] = useState({ success: 0, failed: 0, duplicates: 0, totalValue: 0, manualReview: 0 });
-  
+
   // Reconciliation Summary state
   const [reconciliation, setReconciliation] = useState<any>(null);
 
+  const refresh = React.useEffectEvent(() => fetchOcrFiles());
   useEffect(() => {
     if (activeTab === "OCR") {
-      fetchOcrFiles();
+      refresh();
     }
   }, [activeTab]);
 
@@ -158,7 +156,7 @@ export function MigrationCenterClient() {
     setOcrProgress({ current: 0, total: ocrFiles.length });
     setOcrStats({ success: 0, failed: 0, duplicates: 0, totalValue: 0, manualReview: 0 });
     setOcrLogs([]);
-    
+
     addOcrLog(`Starting batch processing (Dry-Run: ${ocrDryRun ? "ON" : "OFF"})...`);
 
     let sCount = 0;
@@ -171,7 +169,7 @@ export function MigrationCenterClient() {
     for (let i = 0; i < filesToProcess.length; i++) {
       const currentFile = filesToProcess[i];
       setOcrProgress({ current: i + 1, total: filesToProcess.length });
-      
+
       // Update state item to processing
       setOcrFiles(prev => prev.map(f => f.filename === currentFile.filename ? { ...f, status: "PROCESSING" } : f));
       addOcrLog(`Processing ${currentFile.filename}...`);
@@ -244,9 +242,9 @@ export function MigrationCenterClient() {
       if (data.success) {
         setOcrFiles(data.files);
       }
-      
+
       // Call reconciliation audit endpoint (or execute logic)
-      const auditRes = await fetch("/api/migration/execute", {
+      await fetch("/api/migration/execute", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ module: "RECONCILE", data: [], dryRun: false })
@@ -271,7 +269,7 @@ export function MigrationCenterClient() {
     setFile(selected);
 
     const isExcel = selected.name.endsWith(".xlsx") || selected.name.endsWith(".xls");
-    
+
     if (isExcel) {
       const reader = new FileReader();
       reader.onload = (evt) => {
@@ -280,7 +278,7 @@ export function MigrationCenterClient() {
         const wsname = wb.SheetNames[0];
         const ws = wb.Sheets[wsname];
         const data = XLSX.utils.sheet_to_json(ws);
-        
+
         if (data.length > 0) {
           setSourceHeaders(Object.keys(data[0] as object));
           setPreviewData(data.slice(0, 3));
@@ -310,10 +308,10 @@ export function MigrationCenterClient() {
   const startImport = async () => {
     setIsImporting(true);
     setStep("IMPORTING");
-    
+
     try {
       let fullData: any[] = [];
-      
+
       if (file?.name.endsWith(".csv")) {
         const text = await file.text();
         const parsed = Papa.parse(text, { header: true, skipEmptyLines: true });
@@ -341,7 +339,7 @@ export function MigrationCenterClient() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ module, data: mappedPayload, dryRun })
       });
-      
+
       const result = await res.json();
       setImportResult(result);
       setStep("RESULT");
@@ -700,7 +698,7 @@ export function MigrationCenterClient() {
                       {DESTINATION_FIELDS[module].map(field => {
                         const mappedSource = mapping[field.key] || "";
                         const previewVal = mappedSource && previewData.length > 0 ? previewData[0][mappedSource] : "";
-                        
+
                         return (
                           <tr key={field.key} className="hover:bg-slate-50/50">
                             <td className="px-6 py-4">
@@ -777,7 +775,7 @@ export function MigrationCenterClient() {
                     </div>
                   </CardContent>
                 </Card>
-                
+
                 <Card className="border-red-200 shadow-sm shadow-red-100">
                   <CardContent className="p-6 flex items-center gap-4">
                     <div className="w-12 h-12 bg-red-100 rounded-full flex items-center justify-center text-red-600">

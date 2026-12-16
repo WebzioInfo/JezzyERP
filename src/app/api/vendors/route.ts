@@ -8,7 +8,7 @@ export async function GET() {
       orderBy: { name: 'asc' }
     });
     return NextResponse.json(vendors);
-  } catch (error) {
+  } catch {
     return NextResponse.json({ error: "Failed to fetch vendors" }, { status: 500 });
   }
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Trash2, Edit2, Loader2, X, Check } from "lucide-react";
+import { Trash2, Edit2, Loader2, Check } from "lucide-react";
 import { Button } from "@/ui/core/Button";
 import { deleteStockLogAction, updateStockLogAction } from "../actions/stockActions";
 import { useToast } from "@/context/ToastContext";
@@ -19,7 +19,7 @@ export function StockLogActions({ logId, currentQuantity, currentNotes }: StockL
     const [isEditing, setIsEditing] = useState(false);
     const [isPending, setIsPending] = useState(false);
     const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-    
+
     const [editQty, setEditQty] = useState(currentQuantity.toString());
     const [editNotes, setEditNotes] = useState(currentNotes || "");
 
@@ -59,7 +59,7 @@ export function StockLogActions({ logId, currentQuantity, currentNotes }: StockL
             >
                 <Edit2 size={14} />
             </Button>
-            
+
             <Button 
                 variant="ghost" 
                 size="sm" 

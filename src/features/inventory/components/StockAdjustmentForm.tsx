@@ -1,10 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
 import { manualStockAdjustmentAction } from "@/features/inventory/actions/stockActions";
 import { LoadingButton } from "@/ui/core/LoadingButton";
 import { Input } from "@/ui/core/Input";
-import { useToast } from "@/context/ToastContext";
 import { executeAction } from "@/lib/utils/actions";
 import { useLoadingStore } from "@/lib/store/useLoadingStore";
 
@@ -14,13 +13,13 @@ interface StockAdjustmentFormProps {
 }
 
 export function StockAdjustmentForm({ products, onSuccess }: StockAdjustmentFormProps) {
-    const { success, error } = useToast();
+
     const isLoading = useLoadingStore(state => state.isLoading);
 
     const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
         const formData = new FormData(e.currentTarget);
-        
+
         await executeAction(
             async () => manualStockAdjustmentAction(formData),
             {

@@ -1,9 +1,11 @@
+import { SupplierPayment } from "@/features/procurement/components/SupplierPayment";
+import { db } from "@/db/prisma/client";
 import { PurchaseService } from "@/features/procurement/services/PurchaseService";
 import { verifySessionCookie } from "@/lib/auth";
 import { redirect, notFound } from "next/navigation";
 import { PurchaseDetailsCard } from "@/features/procurement/components/PurchaseDetailsCard";
 import { PurchaseItemsView } from "@/features/procurement/components/PurchaseItemsView";
-import { ArrowLeft, Edit3, Printer, CheckCircle2 } from "lucide-react";
+import { ArrowLeft, Edit3, CheckCircle2 } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/ui/core/Button";
 import { Card, CardContent } from "@/ui/core/Card";
@@ -22,6 +24,9 @@ export default async function PurchaseViewPage({ params }: { params: Promise<{ i
     const subTotal = Number(purchase.subTotal || 0);
     const taxTotal = Number(purchase.taxTotal || 0);
     const grandTotal = Number(purchase.grandTotal || 0);
+    const allocations = await db.paymentAllocation.aggregate({ where: { purchaseId: id }, _sum: { amount: true } });
+    const paid = Number(allocations._sum.amount);
+    const due = Math.round((grandTotal - paid) * 100) / 100;
     const roundOff = grandTotal - (subTotal + taxTotal);
 
     return (
@@ -48,14 +53,17 @@ export default async function PurchaseViewPage({ params }: { params: Promise<{ i
                 </div>
 
                 <div className="flex items-center gap-2">
-                    <Link href={`/purchases/${id}/edit`}>
+                    {paid === 0 && <Link href={`/purchases/${id}/edit`}>
                         <Button variant="outline" size="sm">
                             <Edit3 size={14} className="mr-1.5" />
                             <span>Edit Purchase</span>
                         </Button>
-                    </Link>
+                    </Link>}
                 </div>
             </div>
+            {purchase.status === "RECEIVED" && due > 0 && (
+                <SupplierPayment vendorId={purchase.vendorId} purchaseId={id} due={due} />
+            )}
 
             {/* Step 1: Core Details */}
             <PurchaseDetailsCard purchase={purchase} />

@@ -2,20 +2,7 @@
 
 import React, { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import {
-  History,
-  LifeBuoy,
-  Calendar,
-  TrendingUp,
-  Search,
-  Building2,
-  Banknote,
-  Edit3,
-  Trash2,
-  AlertTriangle,
-  Loader2,
-  X
-} from "lucide-react";
+import { LifeBuoy, Calendar, TrendingUp, Search, Edit3, Trash2, AlertTriangle } from "lucide-react";
 import Link from "next/link";
 import { Card, CardContent } from "@/ui/core/Card";
 import { Button } from "@/ui/core/Button";

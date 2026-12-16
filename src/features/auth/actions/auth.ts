@@ -3,10 +3,10 @@
 import { z } from "zod";
 import { hash, compare } from "bcryptjs";
 import { db } from "@/db/prisma/client";
-import { Prisma } from "@prisma/client";
+
 import { createSessionCookie } from "@/lib/auth";
 import { redirect } from "next/navigation";
-import { revalidatePath } from "next/cache";
+
 
 const signupSchema = z.object({
   email: z.string().email("Invalid email address"),

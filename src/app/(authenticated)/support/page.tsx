@@ -1,13 +1,4 @@
-import {
-  LifeBuoy,
-  MessageCircle,
-  FileText,
-  CreditCard,
-  TrendingUp,
-  Package,
-  FileSearch,
-  Building2
-} from "lucide-react";
+import { LifeBuoy, MessageCircle, FileText, CreditCard, TrendingUp, Package, FileSearch } from "lucide-react";
 import { Card, CardContent } from "@/ui/core/Card";
 
 export default function SupportPage() {

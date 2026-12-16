@@ -1,3 +1,4 @@
+import { businessDate } from "@/features/billing/utils/exportDates";
 import { create } from 'zustand';
 import { useShallow } from 'zustand/react/shallow';
 import { calculateBillingTotals, calculateItemTotals } from '@/utils/financials';
@@ -64,7 +65,7 @@ const emptyAddress: Address = {
 const initialState = {
     mode: "INVOICE" as const,
     entityId: "",
-    date: new Date().toISOString().split('T')[0],
+    date: businessDate(),
     validUntil: "",
     gstType: "CGST_SGST" as const,
     items: [],
@@ -81,7 +82,7 @@ const initialState = {
     freightTaxPercent: 0,
 };
 
-export const useTransactionStore = create<TransactionState>((set, get) => ({
+export const useTransactionStore = create<TransactionState>((set) => ({
     ...initialState,
 
     setMode: (mode) => set({ mode }),
@@ -150,7 +151,7 @@ export const useTransactionStore = create<TransactionState>((set, get) => ({
         }));
     },
 
-    reset: () => set(initialState),
+    reset: () => set({ ...initialState, date: businessDate() }),
 
     initialize: (data) => {
         if (!data) return;
@@ -163,6 +164,7 @@ export const useTransactionStore = create<TransactionState>((set, get) => ({
             const totals = calculateItemTotals(qty, rate, taxPercent);
             return {
                 ...rest,
+                productId: item.productId ?? undefined,
                 id: nanoid(),
                 qtyPerBox: Number(item.qtyPerBox || 0),
                 ...totals
@@ -172,7 +174,7 @@ export const useTransactionStore = create<TransactionState>((set, get) => ({
         set({
             mode: data.mode || "INVOICE",
             entityId: data.clientId || data.vendorId || "",
-            date: data.date ? (typeof data.date === 'string' ? data.date : new Date(data.date).toISOString().split('T')[0]) : initialState.date,
+            date: data.date ? (typeof data.date === 'string' ? data.date.slice(0, 10) : new Date(data.date).toISOString().split('T')[0]) : businessDate(),
             validUntil: data.validUntil || "",
             gstType: data.gstType || "CGST_SGST",
             invoiceNo: data.invoiceNo || "",

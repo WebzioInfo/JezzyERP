@@ -1,7 +1,7 @@
 import { db } from "@/db/prisma/client";
 import { serializePrisma } from "@/utils/serialization";
 import { recordAuditLog } from "@/lib/audit";
-import { StockService } from "@/features/inventory/services/StockService";
+
 
 // Local Enum Overrides (Hard Fix for Prisma Stale-ness on Windows)
 export type QuotationStatus = 'DRAFT' | 'SENT' | 'ACCEPTED' | 'REJECTED' | 'CONVERTED' | 'EXPIRED';
@@ -25,11 +25,7 @@ const InvoiceStatusEnum = {
 };
 
 export type GstType = 'CGST_SGST' | 'IGST' | 'NONE';
-const GstTypeEnum = {
-  CGST_SGST: 'CGST_SGST' as const,
-  IGST: 'IGST' as const,
-  NONE: 'NONE' as const,
-};
+
 
 export class QuotationService {
   /**
@@ -43,7 +39,7 @@ export class QuotationService {
         orderBy: { sequenceNumber: "desc" },
       });
       const nextSeq = (lastQuo?.sequenceNumber || 0) + 1;
-      
+
       // Indian FY runs April 1 -> March 31
       const docDate = new Date(data.date || new Date());
       const year = docDate.getFullYear();
@@ -193,7 +189,7 @@ export class QuotationService {
         orderBy: { sequenceNumber: "desc" },
       });
       const nextSeq = (lastInv?.sequenceNumber || 0) + 1;
-      
+
       const docDate = new Date(); // Use current date for converted invoice
       const year = docDate.getFullYear();
       const month = docDate.getMonth();
@@ -316,7 +312,7 @@ export class QuotationService {
   /**
    * Soft deletes a quotation.
    */
-  static async softDeleteQuotation(quotationId: string, userId: string | null) {
+  static async softDeleteQuotation(quotationId: string, _userId: string | null) {
     const q = await db.quotation.update({
       where: { id: quotationId },
       data: { deletedAt: new Date() },
@@ -327,7 +323,7 @@ export class QuotationService {
   /**
    * Restores a soft-deleted quotation.
    */
-  static async restoreQuotation(quotationId: string, userId: string | null) {
+  static async restoreQuotation(quotationId: string, _userId: string | null) {
     const q = await db.quotation.update({
       where: { id: quotationId },
       data: { deletedAt: null },
@@ -338,7 +334,7 @@ export class QuotationService {
   /**
    * Permanently deletes a quotation.
    */
-  static async permanentlyDeleteQuotation(quotationId: string, userId: string | null) {
+  static async permanentlyDeleteQuotation(quotationId: string, _userId: string | null) {
     const q = await db.quotation.delete({
       where: { id: quotationId },
     });

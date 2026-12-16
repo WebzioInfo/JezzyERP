@@ -4,12 +4,7 @@ import React, { useState, useEffect } from "react";
 import { Card, CardContent } from "@/ui/core/Card";
 import { Button } from "@/ui/core/Button";
 import { useToast } from "@/context/ToastContext";
-import { 
-    Building2, Mail, Phone, MapPin, ShieldCheck, TrendingUp, TrendingDown, 
-    CreditCard, FileText, Calendar, Filter, Search, Download, Printer, 
-    MessageSquare, ExternalLink, ChevronRight, CheckCircle2, Clock, 
-    AlertTriangle, RefreshCw, Loader2, Edit3, Share2, Send
-} from "lucide-react";
+import { Building2, Mail, TrendingUp, CreditCard, FileText, Search, Download, Printer, MessageSquare, ChevronRight, CheckCircle2, AlertTriangle, RefreshCw, Loader2, Edit3 } from "lucide-react";
 import Link from "next/link";
 import { formatCurrency } from "@/utils/financials";
 import { StatusBadge } from "@/features/billing/components/StatusBadge";
@@ -60,8 +55,9 @@ export function PartyAccountView({ partyId, partyType, initialData }: PartyAccou
         channel: 'WHATSAPP'
     });
 
-    useEffect(() => {
-        loadData();
+    const refresh = React.useEffectEvent(() => loadData());
+  useEffect(() => {
+        refresh();
     }, [partyId, partyType, startDate, endDate, txType, searchQuery]);
 
     const loadData = async () => {
@@ -146,7 +142,7 @@ export function PartyAccountView({ partyId, partyType, initialData }: PartyAccou
             };
 
             success("Opening print dialog for Account Statement...");
-        } catch (err: any) {
+        } catch {
             error("Failed to print statement.");
         } finally {
             setIsDownloadingStatement(false);

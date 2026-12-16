@@ -16,6 +16,44 @@ export const AccountType = {
 };
 
 export class FinanceService {
+    static async postSale(tx: Prisma.TransactionClient, invoice: {
+        id: string; invoiceNo: string; clientId: string; date: Date; gstType: string;
+        subTotal: unknown; taxTotal: unknown; grandTotal: unknown;
+    }) {
+        const party = await this.getPartyAccount(invoice.clientId, "CLIENT", tx);
+        const sales = await this.getSystemAccount("REVENUE", tx);
+        const cents = (n: unknown) => Math.round(Number(n) * 100);
+        const base = cents(invoice.subTotal), tax = cents(invoice.taxTotal), total = cents(invoice.grandTotal);
+        const rounding = total - base - tax;
+        if (!party || !sales || ![base, tax, total].every(Number.isSafeInteger) ||
+            base <= 0 || tax < 0 || total <= 0 || Math.abs(rounding) > 50 ||
+            (tax && !["IGST", "CGST_SGST"].includes(invoice.gstType))) {
+            throw new Error("Review invoice amounts and GST type before posting.");
+        }
+        const post = (account: string, value: number, label: string) => this.recordTransaction(tx, {
+            debitAccountId: value > 0 ? party.id : account,
+            creditAccountId: value > 0 ? account : party.id,
+            amount: Math.abs(value) / 100, referenceType: "INVOICE", referenceId: invoice.id,
+            date: invoice.date, description: label + " " + invoice.invoiceNo
+        });
+        const entry = await post(sales.id, base, "Sales invoice");
+        const component = async (name: string, value: number, type = "GST_OUTPUT") => {
+            if (!value) return;
+            const account = await (tx.account as any).upsert({
+                where: { name }, create: { name, type }, update: {}
+            });
+            if (account.type !== type || !account.active) throw new Error("Check ledger account " + name);
+            await post(account.id, value, name);
+        };
+        if (invoice.gstType === "IGST") await component("Output IGST", tax);
+        else {
+            await component("Output CGST", Math.round(tax / 2));
+            await component("Output SGST", Math.floor(tax / 2));
+        }
+        await component("Invoice rounding", rounding, "ROUNDING");
+        return entry;
+    }
+
     /**
      * Records a double-entry transaction in the ledger.
      * Ensure this is called within a transaction (tx).
@@ -36,8 +74,8 @@ export class FinanceService {
         if (amount <= 0) return null;
 
         // 2. Create the Ledger Entry - EXPLICITLY omitting transactionType for DB compatibility
-        const { transactionType, ...rest } = params;
-        
+        const { transactionType: _transactionType, ...rest } = params;
+
         return await tx.ledgerEntry.create({
             data: {
                 debitAccountId: rest.debitAccountId,
@@ -73,7 +111,7 @@ export class FinanceService {
 
         // Create the reversing entry: Debit becomes Credit, Credit becomes Debit
         // Explicitly omit transactionType
-        const { transactionType, ...data } = original;
+        const { transactionType: _transactionType, ...data } = original;
 
         const reversal = await tx.ledgerEntry.create({
             data: {
@@ -234,7 +272,7 @@ export class FinanceService {
      */
     static async getPartyAccount(partyId: string, partyType: 'CLIENT' | 'SUPPLIER' | 'EQUITY', tx?: any) {
         const client = tx || db;
-        
+
         if (partyType === 'CLIENT') {
             let account = await (client as any).account.findUnique({ where: { clientId: partyId } });
             if (!account) {
@@ -296,15 +334,15 @@ export class FinanceService {
      * Checks if an account has sufficient funds for a debit operation.
      * Only applies to CASH/BANK/FOUNDER accounts where negative balance is unsafe.
      */
-    static async validateAccountBalance(accountId: string, amount: number): Promise<{ safe: boolean; level: 'SAFE' | 'WARNING' | 'BLOCK'; message?: string }> {
-        const account = await (db as any).account.findUnique({ where: { id: accountId } });
+    static async validateAccountBalance(accountId: string, amount: number, tx: Prisma.TransactionClient | typeof db = db): Promise<{ safe: boolean; level: 'SAFE' | 'WARNING' | 'BLOCK'; message?: string }> {
+        const account = await tx.account.findUnique({ where: { id: accountId } });
         if (!account) throw new Error("Account not found");
 
         // We only enforce strict safety on liquidity accounts
         if (!['CASH', 'BANK', 'EQUITY'].includes(account.type)) return { safe: true, level: 'SAFE' };
 
-        const balance = await this.getAccountBalance(accountId);
-        
+        const balance = Number(account.openingBalance) + await this.getAccountBalance(accountId, tx);
+
         if (balance < amount) {
             return { 
                 safe: false, 
@@ -341,7 +379,7 @@ export class FinanceService {
 
         // Revenue account normally has a negative balance in SUM(Debit - Credit) logic
         // because it's mostly credited. So we flip it.
-        const totalRevenue = Math.abs(revenue);
+        const totalRevenue = -revenue;
         const totalExpenses = Math.abs(expenses);
         const totalPurchases = Math.abs(purchases);
 

@@ -1,6 +1,7 @@
+import { invoiceFileName, splitTax } from "../utils/invoiceFile";
 import "server-only";
 import { db } from "@/db/prisma/client";
-import { numberToWords } from "@/utils/financials";
+import { numberToWords, roundTo2 } from "@/utils/financials";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { PDFDocument } from "pdf-lib";
@@ -123,7 +124,7 @@ export class InvoicePdfService {
                             const maxHeight = a4Height - (margin * 2);
 
                             for (const pageBuf of cldPages) {
-                                const isPng = pageBuf.length >= 8 && pageBuf[0] === 0x89;
+
                                 const isJpg = pageBuf.length >= 3 && pageBuf[0] === 0xFF;
                                 const img = isJpg
                                     ? await mergedDoc.embedJpg(pageBuf)
@@ -263,7 +264,6 @@ export class InvoicePdfService {
             where: { id: invoiceId, deletedAt: null },
             select: {
                 id: true,
-                sequenceNumber: true,
                 invoiceNo: true,
                 date: true,
                 gstType: true,
@@ -503,14 +503,15 @@ export class InvoicePdfService {
         const hsnSummaryMap = new Map();
         lineItems.forEach((item: any) => {
             const hsn = item.hsn || "N/A";
-            const taxableValue = item.qty * item.rate.toNumber();
+            const taxableValue = roundTo2(item.qty * item.rate.toNumber());
             const taxAmount = item.taxAmount.toNumber();
             const taxPercent = item.taxPercent.toNumber();
 
-            if (!hsnSummaryMap.has(hsn)) {
-                hsnSummaryMap.set(hsn, { hsn, taxableValue: 0, taxAmount: 0, taxPercent });
+            const group = JSON.stringify([hsn, taxPercent]);
+            if (!hsnSummaryMap.has(group)) {
+                hsnSummaryMap.set(group, { hsn, taxableValue: 0, taxAmount: 0, taxPercent });
             }
-            const existing = hsnSummaryMap.get(hsn);
+            const existing = hsnSummaryMap.get(group);
             existing.taxableValue += taxableValue;
             existing.taxAmount += taxAmount;
         });
@@ -519,7 +520,7 @@ export class InvoicePdfService {
         const fTaxPercent = invoice.freightTaxPercent?.toNumber() || 0;
 
         if (freightVal > 0) {
-            const fTax = (freightVal * fTaxPercent) / 100;
+            const fTax = roundTo2((freightVal * fTaxPercent) / 100);
             hsnSummaryMap.set("FREIGHT", { hsn: "Freight Charges", taxableValue: freightVal, taxAmount: fTax, taxPercent: fTaxPercent });
         }
 
@@ -553,11 +554,9 @@ export class InvoicePdfService {
 
             const tableBody = lineItems.map((item: any, i: number) => {
                 const prod = productMap.get(item.productId) as any;
-                const productName = prod?.description || item.description || "N/A";
+                const productName = item.description || prod?.description || "N/A";
 
-                const subTitle = (item.description && item.description !== prod?.description)
-                    ? `\n${item.description}`
-                    : (prod?.notes ? `\n${prod.notes}` : "");
+                const subTitle = prod?.notes && prod.notes !== productName ? `\n${prod.notes}` : "";
 
                 const pkgCountStr = Number(item.pkgCount || 0);
                 const rawPerBox = (Number(item.qtyPerBox || 0) > 0) ? item.qtyPerBox : (prod?.qtyPerBox || 0);
@@ -641,8 +640,7 @@ export class InvoicePdfService {
         const taxVal = invoice.taxTotal.toNumber();
         let cgst = 0, sgst = 0, igst = 0;
         if (gstType === "CGST_SGST") {
-            cgst = taxVal / 2;
-            sgst = taxVal / 2;
+            [cgst, sgst] = splitTax(taxVal);
         } else {
             igst = taxVal;
         }
@@ -670,13 +668,18 @@ export class InvoicePdfService {
 
             // --- HSN/SAC SUMMARY TABLE ---
             const hsnHead = [["HSN/SAC", "Taxable Value", `${gstType === 'IGST' ? 'IGST' : 'CGST'} Rate`, `${gstType === 'IGST' ? 'IGST' : 'CGST'} Amt`, `${gstType === 'IGST' ? '' : 'SGST Rate'}`, `${gstType === 'IGST' ? '' : 'SGST Amt'}`, "Total Tax"]];
+            let runningTax = 0;
             const hsnBody = Array.from(hsnSummaryMap.values()).map(h => {
                 const igstRate = h.taxPercent;
                 const cgstRate = h.taxPercent / 2;
                 if (gstType === 'IGST') {
                     return [h.hsn, fmt(h.taxableValue), `${igstRate}%`, fmt(h.taxAmount), "", "", fmt(h.taxAmount)];
                 } else {
-                    return [h.hsn, fmt(h.taxableValue), `${cgstRate}%`, fmt(h.taxAmount / 2), `${cgstRate}%`, fmt(h.taxAmount / 2), fmt(h.taxAmount)];
+                    // Split cumulatively so odd paise across rows reconcile with the invoice.
+                    const previous = splitTax(runningTax)[0];
+                    runningTax = roundTo2(runningTax + h.taxAmount);
+                    const central = roundTo2(splitTax(runningTax)[0] - previous);
+                    return [h.hsn, fmt(h.taxableValue), `${cgstRate}%`, fmt(central), `${cgstRate}%`, fmt(h.taxAmount - central), fmt(h.taxAmount)];
                 }
             });
 
@@ -737,9 +740,9 @@ export class InvoicePdfService {
                 drawTotalRow(`Freight Amount ${invoice.isFreightCollect ? '(Collect)' : ''}:`, fmt(freightVal));
             }
 
-            if (cgst > 0) drawTotalRow("Output CGST @ " + (lineItems[0]?.taxPercent.toNumber() / 2) + "%:", fmt(cgst));
-            if (sgst > 0) drawTotalRow("Output SGST @ " + (lineItems[0]?.taxPercent.toNumber() / 2) + "%:", fmt(sgst));
-            if (igst > 0) drawTotalRow("Output IGST @ " + (lineItems[0]?.taxPercent.toNumber()) + "%:", fmt(igst));
+            if (cgst > 0) drawTotalRow("Output CGST:", fmt(cgst));
+            if (sgst > 0) drawTotalRow("Output SGST:", fmt(sgst));
+            if (igst > 0) drawTotalRow("Output IGST:", fmt(igst));
 
             if (Math.abs(roundOff) > 0) {
                 drawTotalRow("Rounding Off:", (roundOff > 0 ? "+" : "") + fmt(roundOff));
@@ -827,9 +830,7 @@ export class InvoicePdfService {
             mergeError = mergeResult.error;
         }
 
-        const seqNum = String(invoice.sequenceNumber || 1).padStart(2, '0');
-        const clientName = (invoice.client?.name || inv.billingName || "CLIENT").split(" ")[0].toUpperCase();
-        const safeFileName = `JEZZY_${seqNum}_${clientName}.pdf`.replace(/[/\\?%*:|"<>]/g, '-');
+        const safeFileName = invoiceFileName(invoice.invoiceNo, invoice.billingName || invoice.client?.name || "CLIENT");
 
         return {
             buffer: finalBuffer,

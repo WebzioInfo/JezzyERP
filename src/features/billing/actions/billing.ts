@@ -37,8 +37,8 @@ export async function markInvoiceSentAction(invoiceId: string) {
 
     try {
         await db.invoice.update({
-            where: { id: invoiceId },
-            data: { status: 'SENT' },
+            where: { id: invoiceId, deletedAt: null, status: 'DRAFT' },
+            data: { status: 'SENT', isFinalized: true },
         });
         revalidatePath(`/invoices/${invoiceId}`);
         revalidatePath("/invoices");
@@ -225,17 +225,9 @@ export async function updatePaymentAction(paymentId: string, data: {
     if (!session) throw new Error("Unauthorized");
 
     try {
-        const payment = await db.payment.update({
-            where: { id: paymentId },
-            data: {
-                amount: data.amount,
-                method: data.method,
-                reference: data.reference,
-                notes: data.notes,
-                paidAt: data.paidAt ? new Date(data.paidAt) : undefined,
-            }
-        });
-
+        const payment = await PaymentService.editPayment(paymentId, data, session.userId);
+        if (payment.purchaseId) revalidatePath("/purchases/" + payment.purchaseId);
+        if (payment.vendorId) revalidatePath("/vendors/" + payment.vendorId);
         if (payment.invoiceId) revalidatePath(`/invoices/${payment.invoiceId}`);
         if (payment.clientId) revalidatePath(`/clients/${payment.clientId}`);
         revalidatePath("/invoices");

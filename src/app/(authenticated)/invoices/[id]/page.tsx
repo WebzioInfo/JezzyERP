@@ -46,7 +46,7 @@ export default async function InvoiceDetailPage({ params }: PageProps) {
 
   const transformed = {
       ...invoice,
-      status: calculateInvoiceStatus({
+      status: invoice.status === "CANCELLED" ? "CANCELLED" : calculateInvoiceStatus({
           grandTotal: invoice.grandTotal,
           isFinalized: invoice.isFinalized,
           allocations: invoice.allocations
@@ -62,7 +62,7 @@ export default async function InvoiceDetailPage({ params }: PageProps) {
           className="flex items-center gap-2 text-sm text-slate-500 hover:text-slate-900 transition-all font-black uppercase tracking-widest group"
         >
           <ArrowLeft className="w-5 h-5 group-hover:-translate-x-1 transition-transform" />
-          Exit to Terminal
+          Back to invoices
         </Link>
       </div>
 

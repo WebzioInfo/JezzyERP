@@ -12,6 +12,7 @@ interface TransactionTableProps {
 }
 
 const Row = React.memo(({ item, index, products }: { item: any; index: number; products: any[] }) => {
+    const exempt = useTransactionStore(state => state.gstType === "NONE");
     const updateItem = useTransactionStore((state) => state.updateItem);
     const removeItem = useTransactionStore((state) => state.removeItem);
 
@@ -57,7 +58,7 @@ const Row = React.memo(({ item, index, products }: { item: any; index: number; p
                                         description: prod.description,
                                         hsn: prod.hsn || "",
                                         rate: Number(prod.sellingRate || prod.purchaseRate || 0),
-                                        taxPercent: Number(prod.gstRate || 18),
+                                        taxPercent: Number(prod.gstRate ?? 18),
                                         unit: prod.unit ?? "",
                                         pkgType: prod.pkgType ?? "",
                                         qtyPerBox: Number(prod.qtyPerBox || 0)
@@ -123,7 +124,8 @@ const Row = React.memo(({ item, index, products }: { item: any; index: number; p
                         <label className="text-xs font-medium text-slate-700 block text-center">GST %</label>
                         <select
                             className="w-full h-9 px-1 rounded-lg border border-slate-300 bg-white text-xs text-center font-medium focus:outline-none focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10"
-                            value={item.taxPercent}
+                            disabled={exempt}
+                            value={exempt ? 0 : item.taxPercent}
                             onChange={(e) => updateItem(item.id, { taxPercent: Number(e.target.value) })}
                         >
                             {[0, 5, 12, 18, 28].map(v => <option key={v} value={v}>{v}%</option>)}
@@ -152,7 +154,7 @@ const Row = React.memo(({ item, index, products }: { item: any; index: number; p
                     <div className="flex items-center gap-2 ml-auto">
                         <span className="text-xs text-slate-500 font-medium">Line Amount:</span>
                         <span className="text-sm font-bold text-slate-900 tabular-nums">
-                            {formatCurrency(item.totalAmount || 0)}
+                            {formatCurrency(exempt ? item.qty * item.rate : item.totalAmount || 0)}
                         </span>
                     </div>
                 </div>

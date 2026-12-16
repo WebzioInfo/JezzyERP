@@ -17,6 +17,7 @@ const STATUS_TABS = [
   { label: "All", value: "" },
   { label: "Draft", value: "DRAFT" },
   { label: "Sent", value: "SENT" },
+  { label: "Partial", value: "PARTIAL" },
   { label: "Paid", value: "PAID" },
   { label: "Overdue", value: "OVERDUE" },
   { label: "Trash", value: "TRASH" },
@@ -27,7 +28,7 @@ export default async function InvoicesPage({ searchParams }: PageProps) {
   if (!session) redirect("/login");
 
   const params = await searchParams;
-  const statusFilter = params.status || "";
+  const statusFilter = STATUS_TABS.find(tab => tab.value === params.status)?.value || "";
   const searchQuery = params.q || "";
 
   const [invoices, counts, trashCount] = await Promise.all([
@@ -45,7 +46,6 @@ export default async function InvoicesPage({ searchParams }: PageProps) {
       orderBy: { invoiceNo: "desc" },
       select: {
         id: true,
-        sequenceNumber: true,
         invoiceNo: true,
         date: true,
         grandTotal: true,
@@ -75,7 +75,6 @@ export default async function InvoicesPage({ searchParams }: PageProps) {
   // Serialize Prisma Decimal and Date objects for React Client Component boundary
   const serializedInvoices = invoices.map((inv) => ({
     id: inv.id,
-    sequenceNumber: inv.sequenceNumber,
     invoiceNo: inv.invoiceNo,
     date: inv.date.toISOString(),
     grandTotal: inv.grandTotal.toNumber(),
@@ -114,7 +113,7 @@ export default async function InvoicesPage({ searchParams }: PageProps) {
                   return (
                     <Link
                       key={tab.value}
-                      href={`/invoices?${tab.value ? `status=${tab.value}` : ""}${searchQuery ? `&q=${searchQuery}` : ""}`}
+                      href={`/invoices?${tab.value ? `status=${tab.value}` : ""}${searchQuery ? `&q=${encodeURIComponent(searchQuery)}` : ""}`}
                       className={cn(
                         "px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors inline-flex items-center gap-1.5 border",
                         isActive 

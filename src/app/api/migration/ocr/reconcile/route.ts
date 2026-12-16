@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { verifySessionVerified } from "@/lib/auth-server";
 import { MigrationService } from "@/features/settings/services/MigrationService";
 
-export async function POST(req: NextRequest) {
+export async function POST(_req: NextRequest) {
   try {
     const session = await verifySessionVerified();
     if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

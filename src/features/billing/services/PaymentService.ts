@@ -45,7 +45,18 @@ export class PaymentService {
     notes?: string | null;
     recordedBy?: string | null;
   }) {
-    if (data.amount <= 0) throw new Error("Payment amount must be positive.");
+    if (!Number.isFinite(data.amount) || roundTo2(data.amount) <= 0 || Math.abs(roundTo2(data.amount) - data.amount) > 1e-8) {
+      throw new Error("Enter a positive payment with up to two decimal places.");
+    }
+    if (data.invoiceId != null && (typeof data.invoiceId !== "string" || !data.invoiceId.trim())) {
+      throw new Error("Invalid invoice selection.");
+    }
+    if (!["CLIENT", "SUPPLIER"].includes(data.partyType) || !data.partyId ||
+        (data.purchaseId != null && (data.partyType !== "SUPPLIER" || typeof data.purchaseId !== "string" || !data.purchaseId.trim()))) {
+      throw new Error("Invalid payment party or purchase.");
+    }
+    data = { ...data, amount: roundTo2(data.amount) };
+    if (data.invoiceId && data.partyType !== "CLIENT") throw new Error("An invoice requires a client payment.");
 
     return await db.$transaction(async (tx: Prisma.TransactionClient) => {
       // 1. Resolve Accounts
@@ -60,7 +71,7 @@ export class PaymentService {
 
       // 2. Safety Check for Outgoing Payments (to Suppliers)
       if (data.partyType === 'SUPPLIER') {
-        const guard = await FinanceService.validateAccountBalance(liquidityAccount.id, data.amount);
+        const guard = await FinanceService.validateAccountBalance(liquidityAccount.id, data.amount, tx);
         if (guard.level === 'BLOCK') throw new Error(guard.message);
       }
 
@@ -68,9 +79,9 @@ export class PaymentService {
       const payment = await (tx as any).payment.create({
         data: {
           clientId: data.partyType === 'CLIENT' ? data.partyId : undefined,
-          // vendorId omitted — column not yet migrated to DB
+          vendorId: data.partyType === "SUPPLIER" ? data.partyId : undefined,
           invoiceId: data.invoiceId ?? undefined,
-          // purchaseId omitted — column not yet migrated to DB
+          purchaseId: data.purchaseId ?? undefined,
           amount: roundTo2(data.amount),
           paidAt: data.paidAt,
           method: data.method,
@@ -82,7 +93,7 @@ export class PaymentService {
           id: true,
           clientId: true,
           invoiceId: true,
-          // purchaseId omitted
+          purchaseId: true,
           amount: true,
           paidAt: true,
           method: true,
@@ -90,7 +101,7 @@ export class PaymentService {
           notes: true,
           recordedBy: true,
           createdAt: true,
-          // vendorId omitted
+          vendorId: true,
         }
       });
 
@@ -108,9 +119,24 @@ export class PaymentService {
         date: data.paidAt,
       });
 
-      // 5. Auto-allocation
-      if (isClient) {
-        await AllocationService.allocateClientPayment(tx, payment.id, data.partyId, data.amount);
+      // A direct advance remains available until an invoice consumes it.
+      if (isClient && data.invoiceId) {
+        await AllocationService.allocateClientPayment(tx, payment.id, data.partyId, data.amount, data.invoiceId);
+      }
+
+      if (!isClient && data.purchaseId) {
+        const liability = await tx.ledgerEntry.aggregate({
+          where: { referenceType: "PURCHASE", referenceId: data.purchaseId, creditAccountId: partyAccount.id },
+          _sum: { amount: true }
+        });
+        const reversed = await tx.ledgerEntry.aggregate({
+          where: { referenceType: "PURCHASE", referenceId: data.purchaseId, debitAccountId: partyAccount.id },
+          _sum: { amount: true }
+        });
+        if (roundTo2(Number(liability._sum.amount) - Number(reversed._sum.amount)) < data.amount) {
+          throw new Error("No matching supplier payable. Check whether this was a cash purchase.");
+        }
+        await AllocationService.allocateVendorPayment(tx, payment.id, data.partyId, data.amount, data.purchaseId);
       }
 
       // 6. Audit Log
@@ -138,14 +164,58 @@ export class PaymentService {
   /**
    * Fetches all payments with related details.
    */
+  static async editPayment(id: string, changes: {
+    amount?: number; method?: PaymentMethod; reference?: string; notes?: string; paidAt?: string;
+  }, userId: string) {
+    return db.$transaction(async tx => {
+      const old = await tx.payment.findUniqueOrThrow({ where: { id, deletedAt: null }, include: { allocations: true } });
+      const amount = changes.amount ?? Number(old.amount);
+      const method = changes.method ?? old.method;
+      const paidAt = changes.paidAt ? new Date(changes.paidAt) : old.paidAt;
+      if (!Number.isFinite(amount) || amount <= 0 || amount !== roundTo2(amount)) throw new Error("Invalid payment amount.");
+      if (!!old.vendorId === !!old.clientId) throw new Error("Review payment ownership before editing.");
+      const entries = await tx.ledgerEntry.findMany({ where: { referenceType: "PAYMENT", referenceId: id }, select: { id: true } });
+      if (entries.length !== 1) throw new Error("Review missing or duplicate payment postings before editing.");
+      if (amount !== Number(old.amount)) {
+        if (old.allocations.some(a => old.clientId ? !old.invoiceId || a.invoiceId !== old.invoiceId : !old.purchaseId || a.purchaseId !== old.purchaseId)) {
+          throw new Error("Review split or advance allocations before changing the payment amount.");
+        }
+        await AllocationService.reverseAllocations(tx, id);
+      }
+      const payment = await tx.payment.update({ where: { id }, data: {
+        amount, method, paidAt, reference: changes.reference, notes: changes.notes
+      } });
+      const party = await FinanceService.getPartyAccount(old.clientId || old.vendorId!, old.clientId ? "CLIENT" : "SUPPLIER", tx);
+      const liquid = await FinanceService.getSystemAccount(method === "CASH" ? "CASH" : "BANK", tx);
+      if (!party || !liquid) throw new Error("Missing payment accounts.");
+      await tx.ledgerEntry.delete({ where: { id: entries[0].id } });
+      if (old.vendorId) {
+        const guard = await FinanceService.validateAccountBalance(liquid.id, amount, tx);
+        if (!guard.safe && guard.level === "BLOCK") throw new Error(guard.message);
+      }
+      await FinanceService.recordTransaction(tx, {
+        debitAccountId: old.clientId ? liquid.id : party.id, creditAccountId: old.clientId ? party.id : liquid.id,
+        amount, date: paidAt, referenceType: "PAYMENT", referenceId: id, description: "Edited payment via " + method
+      });
+      if (amount !== Number(old.amount)) {
+        if (old.invoiceId && old.clientId) await AllocationService.allocateClientPayment(tx, id, old.clientId, amount, old.invoiceId);
+        if (old.purchaseId && old.vendorId) await AllocationService.allocateVendorPayment(tx, id, old.vendorId, amount, old.purchaseId);
+      }
+      await tx.auditLog.create({ data: { userId, action: "PAYMENT_UPDATED", entityType: "Payment", entityId: id,
+        oldValue: { amount: Number(old.amount), method: old.method }, newValue: { amount, method } } });
+      return payment;
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  }
+
   static async getAllPayments() {
     const payments = await (db.payment as any).findMany({
+      where: { deletedAt: null },
       orderBy: { paidAt: "desc" },
       select: {
         id: true,
         clientId: true,
         invoiceId: true,
-        // purchaseId omitted
+        purchaseId: true,
         amount: true,
         paidAt: true,
         method: true,
@@ -153,10 +223,11 @@ export class PaymentService {
         notes: true,
         recordedBy: true,
         createdAt: true,
-        // vendorId omitted
+        vendorId: true,
         client: { select: { name: true } },
         invoice: { select: { invoiceNo: true } },
-        // purchase omitted
+        purchase: { select: { purchaseNo: true } },
+        vendor: { select: { name: true } },
       },
     });
     return serializePrisma(payments);

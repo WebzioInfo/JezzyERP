@@ -3,20 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useActionState } from "react";
 import { updateLoanAction } from "@/features/billing/actions/LoanActions";
-import {
-  ArrowLeft,
-  LifeBuoy,
-  Loader2,
-  AlertCircle,
-  Users,
-  Wallet,
-  Building2,
-  Banknote,
-  FileText,
-  TrendingDown,
-  TrendingUp,
-  Save,
-} from "lucide-react";
+import { ArrowLeft, LifeBuoy, Loader2, AlertCircle, Users, Wallet, Building2, Banknote, TrendingDown, TrendingUp, Save } from "lucide-react";
 import Link from "next/link";
 import { cn } from "@/utils";
 import { Card, CardContent, CardHeader, CardTitle } from "@/ui/core/Card";

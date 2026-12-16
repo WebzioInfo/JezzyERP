@@ -1,17 +1,10 @@
 "use client";
 
+import { downloadBills } from "../utils/billDownloads";
+
 import React, { useState } from "react";
 import Link from "next/link";
-import {
-  Download,
-  Edit,
-  Trash2,
-  ExternalLink,
-  Loader2,
-  RefreshCw,
-  Share2,
-  MessageSquare
-} from "lucide-react";
+import { Download, Edit, Trash2, ExternalLink, Loader2, RefreshCw, Share2 } from "lucide-react";
 import { Button } from "@/ui/core/Button";
 import { deleteInvoiceAction, restoreInvoiceAction, permanentlyDeleteInvoiceAction } from "@/features/billing/actions/billing";
 import { useToast } from "@/context/ToastContext";
@@ -19,10 +12,11 @@ import { InvoiceShareModal } from "./InvoiceShareModal";
 
 interface InvoiceListActionsProps {
   invoiceId: string;
+  status?: string;
   isTrashed?: boolean;
 }
 
-export function InvoiceListActions({ invoiceId, isTrashed = false }: InvoiceListActionsProps) {
+export function InvoiceListActions({ invoiceId, status, isTrashed = false }: InvoiceListActionsProps) {
   const [isDeleting, setIsDeleting] = useState(false);
   const [isRestoring, setIsRestoring] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
@@ -42,34 +36,9 @@ export function InvoiceListActions({ invoiceId, isTrashed = false }: InvoiceList
   const handleDownload = async () => {
     setIsDownloading(true);
     try {
-      const response = await fetch("/api/invoices/download", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ invoiceId }),
-      });
-
-      if (!response.ok) throw new Error("Download failed");
-
-      const blob = await response.blob();
-      const url = window.URL.createObjectURL(blob);
-      
-      const disposition = response.headers.get("Content-Disposition");
-      let filename = `Invoice_${invoiceId}.pdf`;
-      if (disposition && disposition.includes("filename=")) {
-        const match = disposition.match(/filename="?([^"]+)"?/);
-        if (match && match[1]) filename = match[1];
-      }
-
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      window.URL.revokeObjectURL(url);
-      success("Invoice downloaded successfully.");
+      success(await downloadBills({ invoiceId }));
     } catch (err) {
-      error("Failed to download invoice.");
+      error(err instanceof Error ? err.message : "Failed to download invoice.");
     } finally {
       setIsDownloading(false);
     }
@@ -93,7 +62,7 @@ export function InvoiceListActions({ invoiceId, isTrashed = false }: InvoiceList
         success(isTrashed ? "Invoice permanently deleted." : "Invoice moved to trash.");
         setShowConfirm(false);
       }
-    } catch (err) {
+    } catch {
       error("An unexpected error occurred.");
     } finally {
       setIsDeleting(false);
@@ -109,7 +78,7 @@ export function InvoiceListActions({ invoiceId, isTrashed = false }: InvoiceList
       } else {
         success("Invoice restored successfully.");
       }
-    } catch (err) {
+    } catch {
       error("An unexpected error occurred.");
     } finally {
       setIsRestoring(false);
@@ -121,17 +90,6 @@ export function InvoiceListActions({ invoiceId, isTrashed = false }: InvoiceList
       <div className="flex items-center justify-end gap-2">
         {!showConfirm ? (
           <>
-            <Link href={`/invoices/${invoiceId}`}>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-9 w-9 p-0 rounded-xl hover:bg-slate-100 text-slate-400 hover:text-slate-900"
-                title="View Details"
-              >
-                <ExternalLink className="w-4 h-4" />
-              </Button>
-            </Link>
-
             <Button
               variant="ghost"
               size="sm"
@@ -206,7 +164,7 @@ export function InvoiceListActions({ invoiceId, isTrashed = false }: InvoiceList
               <Share2 className="w-4 h-4" />
             </Button>
 
-            <Link href={`/invoices/${invoiceId}/edit`}>
+            {status !== "PAID" && status !== "CANCELLED" && <Link href={`/invoices/${invoiceId}/edit`}>
               <Button
                 variant="ghost"
                 size="sm"
@@ -215,7 +173,7 @@ export function InvoiceListActions({ invoiceId, isTrashed = false }: InvoiceList
               >
                 <Edit className="w-4 h-4" />
               </Button>
-            </Link>
+            </Link>}
 
             <Button
               variant="ghost"
@@ -233,8 +191,8 @@ export function InvoiceListActions({ invoiceId, isTrashed = false }: InvoiceList
               size="sm"
               className="h-9 w-9 p-0 rounded-xl hover:bg-red-50 text-slate-400 hover:text-red-600"
               onClick={() => setShowConfirm(true)}
-              disabled={isDeleting}
-              title="Move to Trash"
+              disabled={isDeleting || status === "PAID" || status === "PARTIAL"}
+              title={status === "PAID" || status === "PARTIAL" ? "Reverse payments before moving to trash" : "Move to Trash"}
             >
               <Trash2 className="w-4 h-4" />
             </Button>

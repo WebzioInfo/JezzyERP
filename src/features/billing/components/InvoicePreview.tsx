@@ -1,6 +1,6 @@
 import { formatDateDMY } from '@/utils/date';
 import { numberToWords } from '@/utils/financials';
-import { Invoice } from '@/types/invoice';
+import { splitTax } from '../utils/invoiceFile';
 import React from 'react';
 import Image from 'next/image';
 
@@ -12,7 +12,7 @@ interface Props {
 
 export default function InvoicePreview({ invoice }: Props) {
   const includeLogo = false; // Hidden as requested
-  const showGST = invoice.gstType !== "NO_GST";
+  const showGST = invoice.gstType !== "NONE" && invoice.gstType !== "NO_GST";
 
   const billing = {
     name: invoice.billingName || invoice.client?.name || "N/A",
@@ -36,29 +36,16 @@ export default function InvoicePreview({ invoice }: Props) {
 
   const items = invoice.lineItems || invoice.products || [];
 
-  const subTotal = items.reduce(
-    (s: number, p: any) => s + (p.qty || 0) * Number(p.rate || 0),
-    0
-  );
-
   const fAmount = Number(invoice.freightAmount || 0);
-  const fTaxPercent = Number(invoice.freightTaxPercent || 0);
-  const fTax = (fAmount * fTaxPercent) / 100;
-
-  const gstTotal = showGST
-    ? items.reduce(
-      (s: number, p: any) => s + Number(p.taxAmount || 0),
-      0
-    ) + fTax
-    : 0;
+  const subTotal = Number(invoice.subTotal) - fAmount;
+  const gstTotal = Number(invoice.taxTotal);
 
   let cgst = 0,
     sgst = 0,
     igst = 0;
 
   if (invoice.gstType === "CGST_SGST") {
-    cgst = gstTotal / 2;
-    sgst = gstTotal / 2;
+    [cgst, sgst] = splitTax(gstTotal);
   }
 
   if (invoice.gstType === "IGST") {
@@ -66,12 +53,12 @@ export default function InvoicePreview({ invoice }: Props) {
   }
 
   const gross = subTotal + gstTotal + fAmount;
-  const rounded = Math.round(gross);
+  const rounded = Number(invoice.grandTotal);
   const roundOff = rounded - gross;
 
 
   return (
-    <div className="bg-white p-12 text-sm max-w-4xl mx-auto border shadow-sm print:shadow-none print:border-0 print-safe-container" style={{ fontFamily: "'Inter', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif" }}>
+    <div className="bg-white p-4 sm:p-12 text-sm max-w-4xl mx-auto border shadow-sm print:shadow-none print:border-0 print-safe-container" style={{ fontFamily: "'Inter', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif" }}>
 
       {/* HEADER WITH LOGO & TITLE */}
       <div className="flex justify-between items-start mb-10 pb-8 border-b border-slate-100">
@@ -212,7 +199,7 @@ export default function InvoicePreview({ invoice }: Props) {
                   </td>
                   <td className="p-4 text-right border-r border-slate-100 font-bold">Rs. {Number(p.rate || 0).toFixed(2)}</td>
                   {showGST && (
-                    <td className="p-4 text-center border-r border-slate-100 font-bold">{Number(p.taxPercent || p.gstRate || 0)}%</td>
+                    <td className="p-4 text-center border-r border-slate-100 font-bold">{Number(p.taxPercent ?? p.gstRate ?? 0)}%</td>
                   )}
                   <td className="p-4 text-right font-black text-slate-950">
                     Rs. {((p.qty || 0) * Number(p.rate || 0)).toFixed(2)}
@@ -251,11 +238,11 @@ export default function InvoicePreview({ invoice }: Props) {
           {cgst > 0 && (
             <>
               <div className="flex justify-between text-xs font-bold text-slate-400 uppercase tracking-widest px-4">
-                <span>Central GST (9%)</span>
+                <span>Central GST</span>
                 <span className="text-slate-900 font-black">Rs. {cgst.toFixed(2)}</span>
               </div>
               <div className="flex justify-between text-xs font-bold text-slate-400 uppercase tracking-widest px-4 font-mono">
-                <span>State GST (9%)</span>
+                <span>State GST</span>
                 <span className="text-slate-900 font-black">Rs. {sgst.toFixed(2)}</span>
               </div>
             </>
@@ -263,12 +250,12 @@ export default function InvoicePreview({ invoice }: Props) {
 
           {igst > 0 && (
             <div className="flex justify-between text-xs font-bold text-slate-400 uppercase tracking-widest px-4">
-              <span>Integrated GST (18%)</span>
+              <span>Integrated GST</span>
               <span className="text-slate-900 font-black">Rs. {igst.toFixed(2)}</span>
             </div>
           )}
 
-          {Math.abs(roundOff) > 0.01 && (
+          {Math.abs(roundOff) >= 0.005 && (
             <div className="flex justify-between text-xs font-bold text-slate-400 uppercase tracking-widest px-4 italic">
               <span>Mathematical Round Off</span>
               <span className="text-slate-500">{roundOff.toFixed(2)}</span>

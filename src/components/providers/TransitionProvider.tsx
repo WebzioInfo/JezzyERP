@@ -2,11 +2,10 @@
 
 import React, { useEffect } from 'react';
 import Lenis from 'lenis';
-import { LazyMotion, domAnimation, m, AnimatePresence } from "framer-motion";
-import { usePathname } from "next/navigation";
+import { LazyMotion, domAnimation } from "framer-motion";
 
 export function TransitionProvider({ children }: { children: React.ReactNode }) {
-    const pathname = usePathname();
+
 
     useEffect(() => {
         const lenis = new Lenis({

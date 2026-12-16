@@ -1,4 +1,4 @@
-import { Product } from "@/features/inventory/types";
+
 import { Client } from "@/features/clients/types";
 
 export type Address = {

@@ -4,18 +4,7 @@ import { redirect } from "next/navigation";
 import { formatCurrency } from "@/utils/financials";
 import { Card, CardContent } from "@/ui/core/Card";
 import { Button } from "@/ui/core/Button";
-import { 
-  Building2, 
-  Wallet, 
-  Users, 
-  Briefcase,
-  ChevronRight,
-  TrendingUp,
-  ArrowDownCircle,
-  ArrowUpCircle,
-  Plus,
-  Landmark,
-} from "lucide-react";
+import { Building2, Wallet, Users, Briefcase, ChevronRight, TrendingUp, ArrowDownCircle, ArrowUpCircle, Landmark } from "lucide-react";
 import Link from "next/link";
 import { FinanceService } from "@/features/billing/services/FinanceService";
 
@@ -89,7 +78,7 @@ export default async function AccountsPage() {
                 {catAccounts.map((acc) => {
                   const isAdvance = (acc.type === 'CLIENT' && acc.balance < 0) || 
                                    (acc.type === 'SUPPLIER' && acc.balance > 0);
-                  
+
                   return (
                     <Link href={`/accounts/${acc.id}`} key={acc.id} className="group block">
                       <Card className="hover:border-slate-300 transition-colors">
@@ -108,7 +97,7 @@ export default async function AccountsPage() {
                               <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-slate-700 group-hover:translate-x-0.5 transition-transform" />
                             </div>
                           </div>
-                          
+
                           <div className="pt-3 border-t border-slate-100 flex items-baseline justify-between">
                             <span className="text-xs text-slate-500 font-medium">Balance</span>
                             <div className="text-right">

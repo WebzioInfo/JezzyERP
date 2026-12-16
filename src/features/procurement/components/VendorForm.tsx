@@ -3,7 +3,7 @@
 import { useVendorForm } from "../hooks/useVendorForm";
 import { Input } from "@/ui/core/Input";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/ui/core/Card";
-import { Building2, UserPlus, ShieldCheck, Mail, Phone, MapPin, Hash, Save, X } from "lucide-react";
+import { Building2, UserPlus, ShieldCheck, Mail, Phone, MapPin, Hash, Save } from "lucide-react";
 import { StateSelect } from "@/components/forms/StateSelect";
 
 interface VendorFormProps {
@@ -12,7 +12,7 @@ interface VendorFormProps {
     onCancel?: () => void;
 }
 
-export function VendorForm({ vendor, onSuccess, onCancel }: VendorFormProps) {
+export function VendorForm({ vendor, onSuccess, }: VendorFormProps) {
     const { formAction, pending, isEdit } = useVendorForm(vendor, onSuccess);
 
     return (

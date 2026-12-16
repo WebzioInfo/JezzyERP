@@ -1,12 +1,12 @@
 "use client";
 
+import { downloadBills } from "../utils/billDownloads";
+
 import React, { useState, useEffect, useCallback } from "react";
 import { Modal } from "@/ui/core/Modal";
 import { Button } from "@/ui/core/Button";
 import { useToast } from "@/context/ToastContext";
-import { 
-    MessageSquare, Mail, ExternalLink, Send, Loader2, AlertCircle, FileText
-} from "lucide-react";
+import { ExternalLink, Send, Loader2, AlertCircle, FileText } from "lucide-react";
 import { prepareWhatsAppShareAction, sendInvoiceEmailAction, getInvoiceShareDataAction } from "../actions/shareActions";
 import { getPartyAccountOverviewAction, prepareStatementWhatsAppAction, sendStatementEmailAction } from "../actions/accountActions";
 import apiClient from "@/lib/apiClient";
@@ -43,6 +43,7 @@ export function InvoiceShareModal({
     const [loading, setLoading] = useState(false);
     const [actionPending, setActionPending] = useState(false);
     const [shareData, setShareData] = useState<any>(null);
+    const [blockedUrl, setBlockedUrl] = useState("");
     const [recipient, setRecipient] = useState("");
     const [messagePreview, setMessagePreview] = useState("");
     const [errMessage, setErrMessage] = useState<string | null>(null);
@@ -52,6 +53,7 @@ export function InvoiceShareModal({
     const effectivePartyId = partyId || (isStatement ? invoiceId : "");
 
     const loadData = useCallback(async () => {
+        setBlockedUrl("");
         setLoading(true);
         setErrMessage(null);
         try {
@@ -132,20 +134,7 @@ export function InvoiceShareModal({
     const handleDownloadPdf = async () => {
         try {
             if (!isStatement && effectiveInvoiceId) {
-                const res = await apiClient.post("/api/invoices/download", { invoiceId: effectiveInvoiceId }, { responseType: 'blob' });
-                const disposition = (res.headers as any)["content-disposition"] || "";
-                const fileNameMatch = disposition.match(/filename="?([^"]+)"?/);
-                const fileName = fileNameMatch ? fileNameMatch[1] : `invoice-${effectiveInvoiceId}.pdf`;
-
-                const url = URL.createObjectURL(res.data);
-                const a = document.createElement("a");
-                a.href = url;
-                a.download = fileName;
-                document.body.appendChild(a);
-                a.click();
-                a.remove();
-                URL.revokeObjectURL(url);
-                success("Invoice PDF downloaded.");
+                success(await downloadBills({ invoiceId: effectiveInvoiceId }));
             } else if (isStatement && effectivePartyId) {
                 const partyKind = documentType === 'CLIENT_STATEMENT' ? 'CLIENT' : 'SUPPLIER';
                 const res = await apiClient.post("/api/statements/download", { partyId: effectivePartyId, partyType: partyKind }, { responseType: 'blob' });
@@ -165,7 +154,7 @@ export function InvoiceShareModal({
             }
         } catch (err) {
             console.error("[PDF_DOWNLOAD_ERROR]", err);
-            error("Failed to download PDF.");
+            error(err instanceof Error ? err.message : "Failed to download PDF.");
         }
     };
 
@@ -183,9 +172,12 @@ export function InvoiceShareModal({
                     if (!res || 'error' in res) {
                         error(res?.error || "Failed to prepare WhatsApp message.");
                     } else {
-                        await handleDownloadPdf();
-                        window.open(res.whatsappUrl, "_blank");
-                        success("WhatsApp Web opened with pre-filled message. Attached PDF downloaded.");
+                        success(await downloadBills({ invoiceId: effectiveInvoiceId }));
+                        if (!window.open(res.whatsappUrl, "_blank")) {
+                            setBlockedUrl(res.whatsappUrl);
+                            return;
+                        }
+                        success("Attach the saved PDF in WhatsApp before sending.");
                         onClose();
                     }
                 } else {
@@ -290,7 +282,7 @@ export function InvoiceShareModal({
                                 ? `Invoice #${shareData.invoiceNo} — ${shareData.customerName}` 
                                 : (shareData?.name ? `Account: ${shareData.name}` : 'Document')}
                         </p>
-                        <p className="text-[11px] text-slate-500">Official PDF attachment included automatically</p>
+                        <p className="text-[11px] text-slate-500">{isWhatsApp ? "Attach the downloaded PDF in WhatsApp before sending." : "The PDF will be attached to the email."}</p>
                     </div>
                 </div>
 
@@ -317,7 +309,7 @@ export function InvoiceShareModal({
                             <input
                                 type={isWhatsApp ? "tel" : "email"}
                                 value={recipient}
-                                onChange={(e) => setRecipient(e.target.value)}
+                                onChange={(e) => { setBlockedUrl(""); setRecipient(e.target.value); }}
                                 placeholder={isWhatsApp ? "+91 98765 43210" : "client@company.com"}
                                 className="w-full h-10 px-3 rounded-lg border border-slate-300 text-sm text-slate-900 bg-white shadow-xs focus:outline-none focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10 transition-colors placeholder:text-slate-400"
                             />
@@ -336,7 +328,7 @@ export function InvoiceShareModal({
                             </label>
                             <textarea
                                 value={messagePreview}
-                                onChange={(e) => setMessagePreview(e.target.value)}
+                                onChange={(e) => { setBlockedUrl(""); setMessagePreview(e.target.value); }}
                                 rows={6}
                                 className="w-full p-3 bg-slate-50 rounded-lg border border-slate-200 text-xs font-mono text-slate-700 leading-relaxed focus:outline-none focus:bg-white focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10 resize-none transition-colors custom-scrollbar"
                             />
@@ -352,8 +344,13 @@ export function InvoiceShareModal({
                             >
                                 Cancel
                             </Button>
-                            
-                            <Button
+
+                            {blockedUrl ? (
+                                <a href={blockedUrl} target="_blank" rel="noopener noreferrer" onClick={onClose}
+                                   className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white">
+                                    Open WhatsApp
+                                </a>
+                            ) : <Button
                                 type="button"
                                 variant={isWhatsApp ? "success" : "primary"}
                                 onClick={handleSubmit}
@@ -373,7 +370,7 @@ export function InvoiceShareModal({
                                         Send Email with Attached PDF
                                     </>
                                 )}
-                            </Button>
+                            </Button>}
                         </div>
                     </div>
                 )}

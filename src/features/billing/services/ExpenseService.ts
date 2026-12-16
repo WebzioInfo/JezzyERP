@@ -15,7 +15,7 @@ export const AccountType = {
   ADVANCE: 'ADVANCE' as AccountType,
   EQUITY: 'EQUITY' as AccountType,
 };
-import { Prisma } from "@prisma/client";
+
 import { roundTo2 } from "@/utils/financial";
 
 export class ExpenseService {

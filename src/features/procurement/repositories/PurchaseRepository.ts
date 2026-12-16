@@ -31,10 +31,10 @@ export class PurchaseRepository extends BaseRepository<Purchase> {
     });
   }
 
-  async softDelete(id: string, userId?: string): Promise<Purchase> {
+  async softDelete(id: string, _userId?: string): Promise<Purchase> {
     const existing = await this.model.findUnique({ where: { id } });
     if (!existing) throw new Error("Purchase record not found");
-    
+
     return await this.model.update({
       where: { id },
       data: { 

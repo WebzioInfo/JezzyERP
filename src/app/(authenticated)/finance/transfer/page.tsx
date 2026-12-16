@@ -4,7 +4,7 @@ import { verifySessionCookie } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { TransferForm } from "./TransferForm";
 import { Button } from "@/ui/core/Button";
-import { Wallet, ArrowLeft } from "lucide-react";
+import { Wallet } from "lucide-react";
 import Link from "next/link";
 
 export const metadata: Metadata = {

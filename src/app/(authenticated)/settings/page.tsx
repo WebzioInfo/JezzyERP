@@ -1,10 +1,7 @@
 import { verifySessionCookie } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { CompanyService } from "@/features/settings/services/CompanyService";
-import {
-  Building2, Save, Landmark, Globe, Mail, Phone,
-  MapPin, ShieldCheck, CheckCircle2, Info, CreditCard, Briefcase
-} from "lucide-react";
+import { Building2, Save, Landmark, Globe, Mail, Phone, MapPin, ShieldCheck, Info, CreditCard, Briefcase } from "lucide-react";
 import { updateCompanySettingsAction } from "@/features/settings/actions/settings";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/ui/core/Card";
 import { Input } from "@/ui/core/Input";

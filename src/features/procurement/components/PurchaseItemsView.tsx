@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { Package, Tag, Landmark, IndianRupee } from "lucide-react";
+import { Package, Landmark } from "lucide-react";
 import { formatCurrency } from "@/utils/financials";
 
 interface PurchaseItemsViewProps {

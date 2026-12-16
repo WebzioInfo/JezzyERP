@@ -1,11 +1,10 @@
-import { db } from "@/db/prisma/client";
-import { Prisma } from "@prisma/client";
+const money = (amount: number) => Math.round(amount * 100) / 100;
 
 export class AllocationService {
     /**
      * Auto-allocates a payment amount to the oldest unpaid invoices for a client.
      */
-    static async allocateClientPayment(tx: any, paymentId: string, clientId: string, amount: number) {
+    static async allocateClientPayment(tx: any, paymentId: string, clientId: string, amount: number, invoiceId?: string) {
         // 1. Headroom Check
         const payment = await tx.payment.findUnique({
             where: { id: paymentId },
@@ -17,7 +16,7 @@ export class AllocationService {
                         id: true,
                         amount: true,
                         invoiceId: true,
-                        // purchaseId omitted
+
                     }
                 }
             }
@@ -28,7 +27,7 @@ export class AllocationService {
         const currentTotalAllocated = payment.allocations.reduce((sum: number, a: any) => sum + Number(a.amount), 0);
         const headroom = Number(payment.amount) - currentTotalAllocated;
         
-        if (amount > headroom + 0.01) {
+        if (amount > money(headroom)) {
             throw new Error(`Payment headroom breach: Attempted to allocate ${amount} but only ${headroom} is available.`);
         }
 
@@ -38,7 +37,8 @@ export class AllocationService {
         // 2. Find all unpaid or partially paid invoices for the client
         const invoices = await (tx.invoice as any).findMany({
             where: { 
-                clientId, 
+                clientId,
+                ...(invoiceId ? { id: invoiceId } : {}),
                 deletedAt: null,
                 isFinalized: true,
                 status: { notIn: ['PAID', 'CANCELLED'] }
@@ -52,19 +52,23 @@ export class AllocationService {
                         id: true,
                         amount: true,
                         invoiceId: true,
-                        // purchaseId omitted
+
                     }
                 }
             }
         });
 
+        if (invoiceId && !invoices.length) throw new Error("This invoice cannot receive a payment for this client.");
         for (const invoice of invoices) {
             if (remainingAmount <= 0) break;
 
             const totalAllocated = invoice.allocations.reduce((sum: number, a: any) => sum + Number(a.amount), 0);
-            const due = Number(invoice.grandTotal) - totalAllocated;
+            const due = money(Number(invoice.grandTotal) - totalAllocated);
 
-            if (due > 0.01) {
+            if (invoiceId && remainingAmount > due) {
+                throw new Error("Payment exceeds the outstanding invoice balance. Record any excess as a separate advance.");
+            }
+            if (due > 0) {
                 const allocationAmount = Math.min(remainingAmount, due);
 
                 await tx.paymentAllocation.create({
@@ -75,7 +79,7 @@ export class AllocationService {
                     }
                 });
 
-                remainingAmount -= allocationAmount;
+                remainingAmount = money(remainingAmount - allocationAmount);
 
                 // Sync the cached status
                 await this.syncDocumentStatus(tx, invoice.id, 'INVOICE');
@@ -86,7 +90,7 @@ export class AllocationService {
     /**
      * Auto-allocates a payment amount to the oldest unpaid purchases for a vendor.
      */
-    static async allocateVendorPayment(tx: any, paymentId: string, vendorId: string, amount: number) {
+    static async allocateVendorPayment(tx: any, paymentId: string, vendorId: string, amount: number, purchaseId?: string) {
         // 1. Headroom Check
         const payment = await tx.payment.findUnique({
             where: { id: paymentId },
@@ -97,7 +101,7 @@ export class AllocationService {
         const currentTotalAllocated = payment.allocations.reduce((sum: number, a: any) => sum + Number(a.amount), 0);
         const headroom = Number(payment.amount) - currentTotalAllocated;
         
-        if (amount > headroom + 0.01) {
+        if (amount > money(headroom)) {
             throw new Error(`Payment headroom breach: Attempted to allocate ${amount} but only ${headroom} is available.`);
         }
 
@@ -107,7 +111,8 @@ export class AllocationService {
         // 2. Find all unpaid or partially paid purchases for the vendor
         const purchases = await (tx.purchase as any).findMany({
             where: { 
-                vendorId, 
+                vendorId,
+                ...(purchaseId ? { id: purchaseId } : {}),
                 deletedAt: null,
                 isFinalized: true,
                 status: { notIn: ['PAID', 'CANCELLED'] }
@@ -116,13 +121,15 @@ export class AllocationService {
             include: { allocations: true }
         });
 
+        if (purchaseId && !purchases.length) throw new Error("Purchase unavailable for this supplier.");
         for (const purchase of purchases) {
             if (remainingAmount <= 0) break;
 
             const totalAllocated = purchase.allocations.reduce((sum: number, a: any) => sum + Number(a.amount), 0);
-            const due = Number(purchase.grandTotal) - totalAllocated;
+            const due = money(Number(purchase.grandTotal) - totalAllocated);
+            if (purchaseId && remainingAmount > due) throw new Error("Payment exceeds outstanding purchase balance.");
 
-            if (due > 0.01) {
+            if (due > 0) {
                 const allocationAmount = Math.min(remainingAmount, due);
 
                 await tx.paymentAllocation.create({
@@ -133,7 +140,7 @@ export class AllocationService {
                     }
                 });
 
-                remainingAmount -= allocationAmount;
+                remainingAmount = money(remainingAmount - allocationAmount);
 
                 // Sync the cached status
                 await this.syncDocumentStatus(tx, purchase.id, 'PURCHASE');
@@ -156,10 +163,10 @@ export class AllocationService {
         if (!invoice || !invoice.isFinalized) return;
 
         const totalAllocated = invoice.allocations.reduce((sum: number, a: any) => sum + Number(a.amount), 0);
-        let due = Number(invoice.grandTotal) - totalAllocated;
+        let due = money(Number(invoice.grandTotal) - totalAllocated);
 
         for (const credit of creditPayments) {
-            if (due <= 0.01) break;
+            if (due <= 0) break;
 
             const allocationAmount = Math.min(credit.available, due);
             
@@ -171,7 +178,7 @@ export class AllocationService {
                 }
             });
 
-            due -= allocationAmount;
+            due = money(due - allocationAmount);
         }
 
         // Sync the cached status
@@ -195,26 +202,26 @@ export class AllocationService {
                         id: true,
                         amount: true,
                         invoiceId: true,
-                        // purchaseId omitted
+
                     }
                 }
             }
         });
 
-        if (!doc) return;
+        if (!doc || doc.status === "CANCELLED") return;
 
         if (!doc.isFinalized) {
-            await model.update({ where: { id }, data: { status: 'DRAFT' } });
+            await model.update({ where: { id }, data: { status: type === 'PURCHASE' ? 'ORDERED' : 'DRAFT' } });
             return;
         }
 
         const totalAllocated = doc.allocations.reduce((sum: number, a: any) => sum + Number(a.amount), 0);
-        const balanceDue = Number(doc.grandTotal) - totalAllocated;
+        const balanceDue = money(Number(doc.grandTotal) - totalAllocated);
 
-        let status = 'SENT'; 
-        if (balanceDue <= 0.01) {
+        let status = type === 'PURCHASE' ? 'RECEIVED' : 'SENT';
+        if (balanceDue <= 0) {
             status = 'PAID';
-        } else if (totalAllocated > 0.01) {
+        } else if (type === 'INVOICE' && totalAllocated > 0) {
             status = 'PARTIAL';
         }
 
@@ -257,7 +264,7 @@ export class AllocationService {
     private static async getUnallocatedPayments(tx: any, partyId: string, partyType: 'CLIENT' | 'SUPPLIER') {
         const where = partyType === 'CLIENT' 
             ? { clientId: partyId, deletedAt: null }
-            : { id: 'MISSING_VENDOR_SUPPORT' }; // vendorId column missing in DB
+            : { vendorId: partyId, deletedAt: null };
 
         const payments = await tx.payment.findMany({
             where,
@@ -266,7 +273,7 @@ export class AllocationService {
                 amount: true,
                 paidAt: true,
                 allocations: true,
-                // vendorId omitted
+
             },
             orderBy: { paidAt: 'asc' }
         });
@@ -275,8 +282,8 @@ export class AllocationService {
         const creditPayments: { id: string, available: number }[] = [];
         for (const p of payments) {
             const allocated = p.allocations.reduce((sum: number, a: any) => sum + Number(a.amount), 0);
-            const available = Number(p.amount) - allocated;
-            if (available > 0.01) {
+            const available = money(Number(p.amount) - allocated);
+            if (available > 0) {
                 creditPayments.push({ id: p.id, available });
             }
         }

@@ -18,7 +18,7 @@ export default async function EditInvoicePage({ params }: PageProps) {
 
     // Fetch the invoice with items
     const invoice = await db.invoice.findUnique({
-        where: { id },
+        where: { id, deletedAt: null },
         select: {
             id: true,
             clientId: true,
@@ -33,6 +33,9 @@ export default async function EditInvoicePage({ params }: PageProps) {
             ewayBillUrl: true,
             vehicleNo: true,
             notes: true,
+            isFreightCollect: true,
+            freightAmount: true,
+            freightTaxPercent: true,
             billingName: true,
             billingAddress1: true,
             billingAddress2: true,

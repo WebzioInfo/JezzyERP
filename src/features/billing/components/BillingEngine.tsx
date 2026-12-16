@@ -1,13 +1,13 @@
 "use client";
 
-import React, { useEffect, useState, useMemo } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { Client } from "@/features/clients/types";
 import { Product } from "@/features/inventory/types";
 import { Button } from "@/ui/core/Button";
-import { formatCurrency } from "@/utils/financials";
+import { formatCurrency, pricedBill, calculateItemTotals } from "@/utils/financials";
 import { CheckCircle2, AlertCircle, ArrowLeft, Truck, FileText } from "lucide-react";
-import { useTransactionStore, useTransactionTotals } from "@/lib/store/transactionStore";
+import { useTransactionStore } from "@/lib/store/transactionStore";
 import { InvoiceDetailsCard } from "./InvoiceDetailsCard";
 import { TransactionTable } from "@/ui/core/TransactionTable";
 import { Card, CardContent } from "@/ui/core/Card";
@@ -27,16 +27,14 @@ export function BillingEngine({ clients, products, mode = "INVOICE", initialData
     const [error, setError] = useState<string | null>(null);
 
     const store = useTransactionStore();
-    const totals = useTransactionTotals();
-
-    // Memoize the freight total calculation
-    const freightTotal = useMemo(() => {
-        if (!store.isFreightCollect) return 0;
-        return (store.freightAmount || 0) * (1 + (store.freightTaxPercent || 0) / 100);
-    }, [store.isFreightCollect, store.freightAmount, store.freightTaxPercent]);
+    const totals = pricedBill(store);
+    const freightTotal = calculateItemTotals(1, totals.freightAmount, totals.freightTaxPercent).totalAmount;
+    const lastClient = useRef(initialData?.clientId || "");
+    const lastState = useRef(initialData?.billingState || "");
 
     // Initialize store
     useEffect(() => {
+        const store = useTransactionStore.getState();
         store.reset();
         store.setMode(mode);
         if (initialData) {
@@ -46,7 +44,7 @@ export function BillingEngine({ clients, products, mode = "INVOICE", initialData
         // Resell Workflow: Handle data from Procurement Page
         if (typeof window !== "undefined") {
             const resellData = sessionStorage.getItem("jezzy_resell_pack");
-            if (resellData) {
+            if (resellData && !initialData && mode === "INVOICE") {
                 try {
                     const data = JSON.parse(resellData);
                     store.initialize({ ...data, mode: "INVOICE" });
@@ -60,6 +58,8 @@ export function BillingEngine({ clients, products, mode = "INVOICE", initialData
 
     // Auto-populate addresses when client changes
     useEffect(() => {
+        if (store !== useTransactionStore.getState() || store.entityId === lastClient.current) return;
+        lastClient.current = store.entityId;
         if (store.entityId) {
             const client = clients.find(c => c.id === store.entityId);
             if (client) {
@@ -77,6 +77,7 @@ export function BillingEngine({ clients, products, mode = "INVOICE", initialData
                     store.setField("shippingAddress", address);
                 }
 
+                if (store.gstType === "NONE") return;
                 // Kerala = CGST_SGST, Others = IGST
                 const stateStr = client.state?.trim().toLowerCase() || "";
                 const isKerala = stateStr === "kerala" || stateStr.includes("kerala") || stateStr === "kl";
@@ -87,10 +88,13 @@ export function BillingEngine({ clients, products, mode = "INVOICE", initialData
                 }
             }
         }
-    }, [store.entityId, clients, store.shippingSameAsBilling]);
+    }, [store, clients]);
 
     // Manual billing address state changes
     useEffect(() => {
+        if (store !== useTransactionStore.getState() || lastState.current === store.billingAddress?.state) return;
+        lastState.current = store.billingAddress?.state;
+        if (store.gstType === "NONE") return;
         const stateStr = store.billingAddress?.state?.trim().toLowerCase() || "";
         if (!stateStr) return;
         const isKerala = stateStr === "kerala" || stateStr.includes("kerala") || stateStr === "kl";
@@ -99,7 +103,7 @@ export function BillingEngine({ clients, products, mode = "INVOICE", initialData
         } else {
             if (store.gstType !== "IGST") store.setField("gstType", "IGST");
         }
-    }, [store.billingAddress?.state]);
+    }, [store]);
 
     const handleSubmit = async () => {
         setError(null);
@@ -121,9 +125,9 @@ export function BillingEngine({ clients, products, mode = "INVOICE", initialData
                 subTotal: totals.subTotal,
                 taxTotal: totals.taxTotal,
                 grandTotal: totals.grandTotal,
-                invoiceNo: store.invoiceNo || undefined,
+                invoiceNo: store.invoiceNo.trim() || undefined,
                 notes: store.notes || undefined,
-                items: store.items,
+                items: totals.items,
                 billingAddress: store.billingAddress,
                 shippingAddress: store.shippingSameAsBilling ? store.billingAddress : store.shippingAddress,
                 shippingSameAsBilling: store.shippingSameAsBilling,
@@ -136,8 +140,8 @@ export function BillingEngine({ clients, products, mode = "INVOICE", initialData
                     validUntil: store.validUntil || undefined,
                 }),
                 isFreightCollect: store.isFreightCollect,
-                freightAmount: store.freightAmount || 0,
-                freightTaxPercent: store.freightTaxPercent || 0,
+                freightAmount: totals.freightAmount,
+                freightTaxPercent: totals.freightTaxPercent,
             };
 
             const res = initialData?.id
@@ -194,7 +198,7 @@ export function BillingEngine({ clients, products, mode = "INVOICE", initialData
                         </div>
                         
                         <div className="flex justify-between items-center text-xs text-slate-600">
-                            <span>Tax Contribution (GST)</span>
+                            <span>GST</span>
                             <span className="tabular-nums font-medium text-slate-900">{formatCurrency(totals.taxTotal)}</span>
                         </div>
 
@@ -229,7 +233,8 @@ export function BillingEngine({ clients, products, mode = "INVOICE", initialData
                                         <label className="text-[11px] text-slate-500">GST %</label>
                                         <select
                                             className="w-full h-9 rounded-lg border border-slate-300 px-2 text-xs text-slate-900 focus:outline-none focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10"
-                                            value={store.freightTaxPercent || 0}
+                                            disabled={store.gstType === "NONE"}
+                                            value={totals.freightTaxPercent}
                                             onChange={e => store.setField("freightTaxPercent", parseFloat(e.target.value) || 0)}
                                         >
                                             {[0, 5, 12, 18, 28].map(v => <option key={v} value={v}>{v}%</option>)}
@@ -238,7 +243,7 @@ export function BillingEngine({ clients, products, mode = "INVOICE", initialData
                                 </div>
                                 {(store.freightAmount || 0) > 0 && (
                                     <div className="flex justify-between text-xs text-slate-500 bg-slate-50 p-2 rounded-md">
-                                        <span>Freight Total (incl. GST)</span>
+                                        <span>Freight included above (incl. GST)</span>
                                         <span className="font-semibold text-slate-900 tabular-nums">{formatCurrency(freightTotal)}</span>
                                     </div>
                                 )}

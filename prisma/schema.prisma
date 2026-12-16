@@ -303,6 +303,8 @@ enum AccountType {
   LOAN
   ADVANCE
   EQUITY
+  GST_OUTPUT
+  ROUNDING
 }
 
 model Account {

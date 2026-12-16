@@ -13,7 +13,7 @@ export interface SearchResultItem {
 }
 
 export class GlobalSearchService {
-  static async search(query: string, companyId?: string): Promise<SearchResultItem[]> {
+  static async search(query: string, _companyId?: string): Promise<SearchResultItem[]> {
     if (!query || query.trim().length < 2) return [];
 
     const q = query.trim();

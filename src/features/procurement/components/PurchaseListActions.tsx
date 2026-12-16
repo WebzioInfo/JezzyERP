@@ -2,14 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { 
-  Trash2, 
-  ExternalLink,
-  Loader2,
-  RefreshCw,
-  XCircle,
-  Pencil
-} from "lucide-react";
+import { Trash2, ExternalLink, Loader2, RefreshCw, Pencil } from "lucide-react";
 import { Button } from "@/ui/core/Button";
 import { deletePurchaseAction, restorePurchaseAction, permanentlyDeletePurchaseAction } from "@/features/procurement/actions";
 import { useToast } from "@/context/ToastContext";
@@ -33,13 +26,12 @@ export function PurchaseListActions({ purchaseId, isTrashed = false }: PurchaseL
 
     setIsDeleting(true);
     try {
-      const res = isTrashed 
-        ? await permanentlyDeletePurchaseAction(purchaseId)
-        : await deletePurchaseAction(purchaseId);
+      if (isTrashed) await permanentlyDeletePurchaseAction(purchaseId);
+      else await deletePurchaseAction(purchaseId);
 
       success(isTrashed ? "Purchase permanently deleted." : "Purchase moved to trash.");
       setShowConfirm(false);
-    } catch (err) {
+    } catch {
       error("An unexpected error occurred.");
     } finally {
       setIsDeleting(false);
@@ -51,7 +43,7 @@ export function PurchaseListActions({ purchaseId, isTrashed = false }: PurchaseL
     try {
       await restorePurchaseAction(purchaseId);
       success("Purchase restored successfully.");
-    } catch (err) {
+    } catch {
       error("An unexpected error occurred.");
     } finally {
       setIsRestoring(false);

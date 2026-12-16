@@ -29,7 +29,7 @@ export async function generateInvoicePDF(invoice: any, settings: any) {
     try {
         const logo = await fetch("/logo.png").then(r => r.blob()).then(b => URL.createObjectURL(b));
         doc.addImage(logo, "PNG", 10, 16, 40, 16);
-    } catch (e) {
+    } catch {
         console.warn("Logo not found, skipping...");
     }
 
@@ -97,7 +97,7 @@ State: ${invoice.client.state}
         : ["Sl", "Description of Goods", "HSN", "Qty", "Rate", "Amount"];
 
     const tableBody = invoice.lineItems.map((p: any, i: number) => {
-        const amount = p.qty * p.rate;
+
         return showGST
             ? [
                 i + 1,
@@ -220,16 +220,16 @@ State: ${invoice.client.state}
     } else if (invoice.ewayBill || invoice.vehicleNo) {
         // ─── GENERATE CUSTOM LOGISTICS PAGE ───
         doc.addPage();
-        
+
         // Header
         doc.setFillColor(15, 23, 42); // Slate 900
         doc.rect(0, 0, 210, 40, 'F');
-        
+
         doc.setTextColor(255, 255, 255);
         doc.setFontSize(24);
         doc.setFont("helvetica", "bold");
         doc.text("LOGISTICS & TRANSPORT", 20, 25);
-        
+
         doc.setFontSize(10);
         doc.setFont("helvetica", "normal");
         doc.text("Electronic Way Bill & Goods Movement Declaration", 20, 32);
@@ -242,14 +242,14 @@ State: ${invoice.client.state}
         // Details Grid
         doc.setTextColor(15, 23, 42);
         doc.setFontSize(12);
-        
+
         // Left Column Labels
         doc.setFont("helvetica", "bold");
         doc.text("E-Way Bill Number:", 20, 60);
         doc.text("Vehicle Number:", 20, 75);
         doc.text("Dispatch Date:", 20, 90);
         doc.text("Transport Mode:", 20, 105);
-        
+
         // Right Column Values
         doc.setFont("helvetica", "normal");
         doc.text(invoice.ewayBill || "NOT PROVIDED", 70, 60);

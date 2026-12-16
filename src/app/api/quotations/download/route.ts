@@ -28,9 +28,9 @@ export async function POST(req: NextRequest) {
         if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
         const body = await req.json();
-        const { id, includeLogo = true } = body;
+        const { id, } = body;
         let quotationId = body.quotationId;
-        
+
         // Support both id and quotationId for compatibility
         if (!quotationId && id) quotationId = id;
 
@@ -119,7 +119,7 @@ export async function POST(req: NextRequest) {
 
         // --- COMPANY HEADER (LEFT) ---
         let companyX = LEFT_MARGIN;
-        
+
         if (settings.showLogo) {
             try {
                 const logoFileName = settings.logoUrl || "logo.png";
@@ -193,7 +193,7 @@ export async function POST(req: NextRequest) {
             doc.setFont("helvetica", "bold");
             doc.setFontSize(10);
             doc.setTextColor(...TEXT_BLACK);
-            
+
             const nameLines = doc.splitTextToSize(addr.name || "N/A", 65);
             doc.text(nameLines, x, currentY);
             currentY += (nameLines.length * 5);
@@ -356,7 +356,7 @@ export async function POST(req: NextRequest) {
             margin: { left: LEFT_MARGIN, right: RIGHT_MARGIN },
         });
 
-         
+
         y = (doc as any).lastAutoTable.finalY + 5;
 
         // Sum and Totals Row inside the main table Area
@@ -414,7 +414,7 @@ export async function POST(req: NextRequest) {
             margin: { left: LEFT_MARGIN, right: RIGHT_MARGIN },
         });
 
-         
+
         y = (doc as any).lastAutoTable.finalY + 8;
 
         // --- TOTALS (RIGHT) ---

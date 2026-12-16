@@ -1,13 +1,8 @@
 import { db } from "@/db/prisma/client";
 import { verifySessionCookie } from "@/lib/auth";
 import { redirect } from "next/navigation";
-import { Card, CardContent } from "@/ui/core/Card";
-import { 
-  TrendingUp, 
-  TrendingDown, 
-  ArrowLeft,
-  Briefcase
-} from "lucide-react";
+
+import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { FounderForm } from "@/features/billing/components/FounderForm";
 

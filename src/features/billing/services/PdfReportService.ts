@@ -1,6 +1,6 @@
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
-import { formatCurrency, fmtDate } from "@/utils/financials";
+import { fmtDate } from "@/utils/financials";
 import fs from "fs";
 import path from "path";
 
@@ -71,7 +71,7 @@ export class PdfReportService {
 
         // --- ENTRIES TABLE ---
         const tableHead = [["Date", "Reference / Description", "Type", "Debit (₹)", "Credit (₹)", "Balance (₹)"]];
-        
+
         let runningBalance = 0;
         const tableBody = entries.map((entry: any) => {
             const amount = Number(entry.amount);

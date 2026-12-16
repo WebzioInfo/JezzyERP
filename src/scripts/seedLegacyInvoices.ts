@@ -1,5 +1,5 @@
-import fs from "fs";
-import path from "path";
+
+
 import { db } from "../db/prisma/client";
 import { OcrMigrationService } from "../features/settings/services/OcrMigrationService";
 import { MigrationService } from "../features/settings/services/MigrationService";
@@ -20,7 +20,7 @@ async function runDatabaseSeed() {
   const ocrInvoices = await db.invoice.findMany({
     where: { notes: { contains: "[PDF_HASH:" } }
   });
-  
+
   console.log(`Found ${ocrInvoices.length} previously seeded invoices. Deleting...`);
   for (const inv of ocrInvoices) {
     await db.paymentAllocation.deleteMany({ where: { invoiceId: inv.id } });
@@ -32,7 +32,7 @@ async function runDatabaseSeed() {
 
   const files = await OcrMigrationService.scanFolder();
   const pendingFiles = files.filter(f => f.status === "PENDING");
-  
+
   console.log(`Found ${files.length} legacy invoices total.`);
   console.log(`${pendingFiles.length} invoices are PENDING import.\n`);
 
@@ -65,7 +65,7 @@ async function runDatabaseSeed() {
     try {
       // 1. Extract
       const data = await OcrMigrationService.extractInvoiceData(file.filename);
-      
+
       if (data.structured.isDuplicate) {
         console.log(`  - [SKIP] Duplicate PDF hash detected for ${file.filename}.`);
         duplicateCount++;

@@ -9,9 +9,6 @@ import {
     ParsedDocument
 } from "@/lib/parsers";
 
-function buildScore(value: any, confidence: number) {
-    return { value, confidence };
-}
 
 export async function POST(req: NextRequest) {
     try {

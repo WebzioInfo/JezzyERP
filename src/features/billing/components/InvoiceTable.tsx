@@ -1,19 +1,11 @@
 "use client";
 
+import { downloadBills } from "../utils/billDownloads";
+
 import React, { useState, useRef, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { formatCurrency } from "@/utils/financials";
-import {
-  FileText,
-  Download,
-  Loader2,
-  CheckSquare,
-  Square,
-  MinusSquare,
-  X,
-  FileCheck2,
-  Plus
-} from "lucide-react";
+import { FileText, Download, Loader2, CheckSquare, X, FileCheck2, Plus } from "lucide-react";
 import { StatusBadge } from "@/features/billing/components/StatusBadge";
 import { InvoiceListActions } from "@/features/billing/components/InvoiceListActions";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/ui/core/Table";
@@ -23,7 +15,6 @@ import { cn } from "@/utils/index";
 
 export interface InvoiceRowItem {
   id: string;
-  sequenceNumber?: number | null;
   invoiceNo: string;
   date: Date | string;
   grandTotal: number | { toNumber?: () => number };
@@ -40,6 +31,7 @@ interface InvoiceTableProps {
 }
 
 export function InvoiceTable({ invoices, statusFilter = "", searchQuery = "" }: InvoiceTableProps) {
+  const trashed = statusFilter === "TRASH";
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isDownloading, setIsDownloading] = useState(false);
   const selectAllCheckboxRef = useRef<HTMLInputElement>(null);
@@ -97,40 +89,7 @@ export function InvoiceTable({ invoices, statusFilter = "", searchQuery = "" }: 
 
     setIsDownloading(true);
     try {
-      const selectedArray = Array.from(selectedIds);
-      const res = await fetch("/api/invoices/export", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          invoiceIds: selectedArray,
-          format: "ORIGINAL"
-        }),
-      });
-
-      if (!res.ok) {
-        const errorData = await res.json().catch(() => ({}));
-        throw new Error(errorData.error || "Failed to download bulk invoices");
-      }
-
-      const blob = await res.blob();
-      const url = window.URL.createObjectURL(blob);
-
-      const disposition = res.headers.get("Content-Disposition");
-      let filename = `JEZZY_Bulk_Invoices_${new Date().toISOString().split("T")[0]}.zip`;
-      if (disposition && disposition.includes("filename=")) {
-        const match = disposition.match(/filename="?([^"]+)"?/);
-        if (match && match[1]) filename = match[1];
-      }
-
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.URL.revokeObjectURL(url);
-
-      success(`Successfully exported ${selectedArray.length} invoice${selectedArray.length > 1 ? "s" : ""} as ZIP.`);
+      success(await downloadBills({ invoiceIds: Array.from(selectedIds), format: "ORIGINAL" }));
     } catch (err: any) {
       console.error("[BULK_DOWNLOAD_ERROR]", err);
       error(err.message || "Failed to download bulk invoices. Please try again.");
@@ -164,7 +123,7 @@ export function InvoiceTable({ invoices, statusFilter = "", searchQuery = "" }: 
   return (
     <div className="relative">
       {/* ── Floating Selection Action Bar ── */}
-      {selectedIds.size > 0 && (
+      {!trashed && selectedIds.size > 0 && (
         <div className="sticky top-2 z-30 mx-3 mb-3 p-2.5 sm:px-4 bg-slate-900 text-white rounded-xl shadow-lg flex flex-wrap items-center justify-between gap-3 animate-in fade-in slide-in-from-top-2 duration-200">
           <div className="flex items-center gap-2 sm:gap-3">
             <div className="w-7 h-7 rounded-lg bg-white/10 flex items-center justify-center shrink-0">
@@ -225,7 +184,7 @@ export function InvoiceTable({ invoices, statusFilter = "", searchQuery = "" }: 
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead className="w-10 text-center px-3">
+            {!trashed && <TableHead className="w-10 text-center px-3">
               <div className="flex items-center justify-center">
                 <input
                   type="checkbox"
@@ -236,8 +195,7 @@ export function InvoiceTable({ invoices, statusFilter = "", searchQuery = "" }: 
                   className="w-4 h-4 rounded border-slate-300 text-slate-900 focus:ring-slate-900/20 cursor-pointer accent-slate-900"
                 />
               </div>
-            </TableHead>
-            <TableHead className="w-16">Seq #</TableHead>
+            </TableHead>}
             <TableHead className="w-44">Invoice #</TableHead>
             <TableHead>Client</TableHead>
             <TableHead className="hidden sm:table-cell">Date</TableHead>
@@ -264,7 +222,7 @@ export function InvoiceTable({ invoices, statusFilter = "", searchQuery = "" }: 
                 )}
               >
                 {/* Selection Checkbox */}
-                <TableCell className="text-center px-3">
+                {!trashed && <TableCell className="text-center px-3">
                   <div className="flex items-center justify-center">
                     <input
                       type="checkbox"
@@ -274,22 +232,17 @@ export function InvoiceTable({ invoices, statusFilter = "", searchQuery = "" }: 
                       className="w-4 h-4 rounded border-slate-300 text-slate-900 focus:ring-slate-900/20 cursor-pointer accent-slate-900"
                     />
                   </div>
-                </TableCell>
-
-                {/* Sequence Number */}
-                <TableCell className="font-mono text-slate-500 text-xs">
-                  {String(inv.sequenceNumber || 1).padStart(2, "0")}
-                </TableCell>
+                </TableCell>}
 
                 {/* Invoice Number + E-Way Bill Badge */}
                 <TableCell className="font-medium text-slate-900">
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    <Link
+                    {trashed ? inv.invoiceNo : <Link
                       href={`/invoices/${inv.id}`}
                       className="hover:underline hover:text-slate-700"
                     >
                       {inv.invoiceNo}
-                    </Link>
+                    </Link>}
                     {hasEwayBill && (
                       <span
                         title={inv.ewayBill ? `E-Way Bill: ${inv.ewayBill}` : "E-Way Bill attached"}
@@ -335,7 +288,8 @@ export function InvoiceTable({ invoices, statusFilter = "", searchQuery = "" }: 
                 <TableCell className="text-right">
                   <InvoiceListActions
                     invoiceId={inv.id}
-                    isTrashed={statusFilter === "TRASH"}
+                    status={inv.status}
+                    isTrashed={trashed}
                   />
                 </TableCell>
               </TableRow>

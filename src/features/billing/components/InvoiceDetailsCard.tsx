@@ -4,11 +4,7 @@ import React, { useState } from "react";
 import { Input } from "@/ui/core/Input";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/ui/core/Card";
 import { Client } from "@/features/clients/types";
-import { 
-    Building2, Calendar, FileText, Truck, 
-    ShieldCheck, Info, MapPin, 
-    ChevronDown, ChevronUp, CheckSquare, Square, CloudUpload, Loader2
-} from "lucide-react";
+import { Building2, Calendar, FileText, Truck, Info, MapPin, ChevronDown, ChevronUp, CheckSquare, Square, CloudUpload, Loader2 } from "lucide-react";
 import { cn } from "@/utils";
 import BillingForm from "./BillingForm";
 import ShippingForm from "./ShippingForm";
@@ -176,7 +172,7 @@ export function InvoiceDetailsCard({
                                             <span>Same as billing</span>
                                         </button>
                                     </div>
-                                    
+
                                     {!shippingSameAsBilling ? (
                                         <ShippingForm 
                                             shipping={shippingAddress} 

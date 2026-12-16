@@ -1,13 +1,13 @@
 "use client";
 
-import React, { useState, useCallback } from "react";
-import { Upload, FileText, Loader2, Sparkles, CheckCircle2, ChevronRight, AlertCircle, ShoppingCart, Repeat, PlusCircle, PackagePlus } from "lucide-react";
+import React, { useState } from "react";
+import { Upload, FileText, Loader2, Sparkles, CheckCircle2, ChevronRight, ShoppingCart, Repeat, PackagePlus } from "lucide-react";
 import { Button } from "@/ui/core/Button";
-import { Card, CardContent } from "@/ui/core/Card";
+import { Card } from "@/ui/core/Card";
 import { createQuickProductAction } from "@/features/inventory/actions/productActions";
 import { Input } from "@/ui/core/Input";
 import { useToast } from "@/context/ToastContext";
-import { formatCurrency } from "@/utils/financials";
+
 
 interface ExtractedItem {
     description: string;
@@ -57,7 +57,7 @@ export function PurchaseUpload({ products, onExtract }: PurchaseUploadProps) {
             } else {
                 error(result.error || "Failed to extract bill data.");
             }
-        } catch (err) {
+        } catch {
             error("A network error occurred during extraction.");
         } finally {
             setIsUploading(false);
@@ -71,7 +71,7 @@ export function PurchaseUpload({ products, onExtract }: PurchaseUploadProps) {
     const handleQuickAdd = async (idx: number) => {
         const item = extractedData.items[idx];
         setIsAddingProduct(idx);
-        
+
         try {
             const res = await createQuickProductAction({
                 description: item.description,
@@ -82,7 +82,7 @@ export function PurchaseUpload({ products, onExtract }: PurchaseUploadProps) {
             if ('success' in res && res.success && 'product' in res) {
                 success(`"${item.description}" added to catalog.`);
                 setLocalProducts([...localProducts, res.product]);
-                
+
                 // Update mapping
                 const newItems = [...extractedData.items];
                 newItems[idx].productId = res.product.id;
@@ -90,7 +90,7 @@ export function PurchaseUpload({ products, onExtract }: PurchaseUploadProps) {
             } else {
                 error("Failed to add product to catalog.");
             }
-        } catch (err) {
+        } catch {
             error("Error creating product.");
         } finally {
             setIsAddingProduct(null);
@@ -205,7 +205,7 @@ export function PurchaseUpload({ products, onExtract }: PurchaseUploadProps) {
                                                         <option key={p.id} value={p.id}>{p.description}</option>
                                                     ))}
                                                 </select>
-                                                
+
                                                 {!item.productId && (
                                                     <Button 
                                                         variant="ghost" 
@@ -262,7 +262,7 @@ export function PurchaseUpload({ products, onExtract }: PurchaseUploadProps) {
     return (
         <Card className="relative overflow-hidden group shadow-2xl border-0 bg-white">
             <div className="absolute inset-0 bg-linear-to-br from-primary-500/5 to-transparent pointer-events-none" />
-            
+
             <div className="p-16 text-center space-y-10">
                 <div className="mx-auto w-24 h-24 bg-primary-50 rounded-[2.5rem] flex items-center justify-center border-2 border-dashed border-primary-200 group-hover:bg-primary-100 group-hover:scale-110 transition-all duration-500 shadow-inner">
                     {isUploading ? (

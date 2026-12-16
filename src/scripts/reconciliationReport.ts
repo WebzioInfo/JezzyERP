@@ -1,6 +1,5 @@
 import fs from "fs";
 import path from "path";
-import crypto from "crypto";
 import { db } from "../db/prisma/client";
 
 async function runReconciliation() {
@@ -26,9 +25,8 @@ async function runReconciliation() {
   let nonInvoiceCount = 0;
 
   for (const file of files) {
-    const filePath = path.join(dirPath, file);
-    const buffer = fs.readFileSync(filePath);
-    const hash = crypto.createHash("sha256").update(buffer).digest("hex");
+
+
 
     // Skip brochure
     if (file === "Biofix_BQMS.pdf") {

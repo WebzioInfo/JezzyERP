@@ -143,7 +143,7 @@ export default function PurchaseImportPage() {
       let matchFound = false;
       const vendorGst = data.vendorGst?.value;
       const vendorName = data.vendorName?.value;
-      
+
       if (vendorGst || vendorName) {
         const match = vendors.find(v => 
           (vendorGst && v.gst === vendorGst) || 
@@ -426,7 +426,7 @@ export default function PurchaseImportPage() {
                         className="w-full bg-slate-50 border-0 rounded-lg px-3 py-2 text-xs font-bold text-slate-700 focus:ring-1 focus:ring-indigo-500 cursor-pointer"
                         value={vendorData.date}
                         onClick={(e) => {
-                          try { (e.target as HTMLInputElement).showPicker(); } catch (err) {}
+                          try { (e.target as HTMLInputElement).showPicker(); } catch {}
                         }}
                         onChange={(e) => setVendorData(prev => ({ ...prev, date: e.target.value }))}
                       />
@@ -454,7 +454,7 @@ export default function PurchaseImportPage() {
                         <option key={v.id} value={v.id}>{v.name} ({v.gst || 'No GST'})</option>
                       ))}
                     </select>
-                    
+
                     <div className="flex items-center gap-2 pt-2">
                         {!showNewVendorForm ? (
                             <Button 
@@ -478,7 +478,7 @@ export default function PurchaseImportPage() {
                             </Button>
                         )}
                     </div>
-                    
+
                     {showNewVendorForm && (
                         <div className="mt-6 border border-indigo-100 rounded-3xl overflow-hidden shadow-sm">
                             <VendorForm 

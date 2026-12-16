@@ -1,3 +1,4 @@
+import { pricedBill } from "@/utils/financials";
 import { Prisma } from "@prisma/client";
 import { StockLogType } from "@/features/inventory/services/StockService";
 
@@ -33,7 +34,10 @@ const invoiceRepo = new InvoiceRepository();
 export class InvoiceService {
   async createInvoice(userId: string, rawData: any) {
     // 1. Validation
-    const validatedData = await validateData(invoiceSchema, rawData);
+    const input = await validateData(invoiceSchema, rawData);
+    const validatedData = { ...input, ...pricedBill(input) };
+    if (validatedData.grandTotal !== input.grandTotal || validatedData.taxTotal !== input.taxTotal ||
+        validatedData.subTotal !== input.subTotal) throw new Error("Invoice totals changed. Review the items and freight before saving.");
     const dbAny = db as any;
 
     return await dbAny.$transaction(async (tx: any) => {
@@ -53,8 +57,8 @@ export class InvoiceService {
         
         // Indian FY runs April 1 -> March 31
         const docDate = new Date(validatedData.date || new Date());
-        const year = docDate.getFullYear();
-        const month = docDate.getMonth(); // 0-indexed; March = 2, April = 3
+        const year = docDate.getUTCFullYear();
+        const month = docDate.getUTCMonth(); // 0-indexed; March = 2, April = 3
         const fyStartYear = month >= 3 ? year : year - 1;
         const fyEndYear = fyStartYear + 1;
         const fy = `${String(fyStartYear).slice(-2)}-${String(fyEndYear).slice(-2)}`;
@@ -151,22 +155,7 @@ export class InvoiceService {
       });
 
       // 4. Record Double-Entry in Ledger
-      const clientAccount = await FinanceService.getPartyAccount(invoice.clientId, 'CLIENT');
-      const salesAccount = await FinanceService.getSystemAccount(AccountType.REVENUE);
-
-      if (!clientAccount || !salesAccount) {
-          throw new Error("Financial accounts not found. Accounting failed.");
-      }
-
-      await FinanceService.recordTransaction(tx, {
-          debitAccountId: clientAccount.id,
-          creditAccountId: salesAccount.id,
-          amount: invoice.grandTotal,
-          referenceType: 'INVOICE',
-          referenceId: invoice.id,
-          description: `Sales Invoice ${invoice.invoiceNo}`,
-          date: invoice.date,
-      });
+      await FinanceService.postSale(tx, invoice);
 
       // 5. Consume any unallocated advance payments via Allocation Engine
       await AllocationService.consumeClientAdvance(tx, invoice.clientId, invoice.id);
@@ -216,6 +205,7 @@ export class InvoiceService {
     const skip = (page - 1) * take;
 
     const invoices = await (db.invoice as any).findMany({
+      where: { deletedAt: null },
       select: {
         id: true,
         invoiceNo: true,
@@ -234,7 +224,7 @@ export class InvoiceService {
 
     const transformed = invoices.map((inv: any) => ({
         ...inv,
-        status: calculateInvoiceStatus({
+        status: inv.status === "CANCELLED" ? "CANCELLED" : calculateInvoiceStatus({
             grandTotal: inv.grandTotal,
             isFinalized: inv.isFinalized,
             allocations: inv.allocations
@@ -246,16 +236,25 @@ export class InvoiceService {
 
 
   async updateInvoice(invoiceId: string, userId: string, rawData: any) {
-    const validatedData = await validateData(invoiceSchema, rawData);
+    const input = await validateData(invoiceSchema, rawData);
+    const validatedData = { ...input, ...pricedBill(input) };
+    if (validatedData.grandTotal !== input.grandTotal || validatedData.taxTotal !== input.taxTotal ||
+        validatedData.subTotal !== input.subTotal) throw new Error("Invoice totals changed. Review the items and freight before saving.");
     
-    // 1. Fetch OLD invoice before update to capture previous stock levels
-    const oldInvoice = await db.invoice.findUnique({
-        where: { id: invoiceId },
-        include: { lineItems: true }
-    });
-    if (!oldInvoice) throw new Error("Invoice not found");
+    return await db.$transaction(async (tx: Prisma.TransactionClient) => {
+      const oldInvoice = await tx.invoice.findUnique({
+        where: { id: invoiceId, deletedAt: null },
+        include: { lineItems: true, allocations: { select: { amount: true } } }
+      });
+      if (!oldInvoice) throw new Error("Invoice not found");
+      const paid = roundTo2(oldInvoice.allocations.reduce((sum, a) => sum + Number(a.amount), 0));
+      if (oldInvoice.status === "PAID" || oldInvoice.status === "CANCELLED") {
+        throw new Error("Paid or cancelled invoices cannot be edited.");
+      }
+      if (paid > validatedData.grandTotal || (paid > 0 && oldInvoice.clientId !== validatedData.clientId)) {
+        throw new Error("Review allocated payments before changing the customer or reducing the invoice below the amount paid.");
+      }
 
-    return await db.$transaction(async (tx: any) => {
       // 2. REVERSAL PHASE: Void old ledger entries to prevent balance leakage
       await (tx as any).ledgerEntry.deleteMany({
         where: { referenceId: invoiceId, referenceType: 'INVOICE' }
@@ -307,28 +306,13 @@ export class InvoiceService {
       }, tx);
 
       // 4. LEDGER PHASE: Record new double-entry records
-      const clientAccount = await FinanceService.getPartyAccount(invoice.clientId, 'CLIENT', tx);
-      const salesAccount = await FinanceService.getSystemAccount(AccountType.REVENUE, tx);
-
-      if (clientAccount && salesAccount) {
-          await FinanceService.recordTransaction(tx, {
-
-              debitAccountId: clientAccount.id,
-              creditAccountId: salesAccount.id,
-              amount: invoice.grandTotal,
-              referenceType: 'INVOICE',
-              referenceId: invoice.id,
-              description: `Sales Invoice ${invoice.invoiceNo} (Updated)`,
-              date: invoice.date,
-          });
-      }
+      await FinanceService.postSale(tx, invoice);
 
       // 5. ALLOCATION PHASE: Recalculate settlement standing
       // Trigger a re-sync of the status based on existing allocations + any new advances
       await AllocationService.consumeClientAdvance(tx, invoice.clientId, invoice.id);
       await AllocationService.syncDocumentStatus(tx, invoice.id, 'INVOICE');
 
-      // 6. STOCK PHASE: Adjust inventory levels
       // 6. STOCK PHASE: Optimized Net Change Adjustment
       const stockChanges = new Map<string, number>();
       
@@ -383,149 +367,77 @@ export class InvoiceService {
 
   }
 
+
   async softDeleteInvoice(invoiceId: string, userId: string) {
-    const invoice = await invoiceRepo.softDelete(invoiceId, userId);
-    
-    // 1. Reverse Ledger (Delete double-entry records)
-    await (db as any).ledgerEntry.deleteMany({
-      where: { referenceId: invoiceId, referenceType: 'INVOICE' }
-    });
-
-    // 2. Reverse Stock
-    await (db as any).$transaction(async (tx: any) => {
-        const fullInvoice = await tx.invoice.findUnique({
-            where: { id: invoiceId },
-            include: { lineItems: true }
+    return db.$transaction(async tx => {
+      const existing = await tx.invoice.findUnique({
+        where: { id: invoiceId, deletedAt: null },
+        include: { lineItems: true, _count: { select: { allocations: true } } }
+      });
+      if (!existing) throw new Error("Invoice is missing or already in trash.");
+      if (existing._count.allocations) throw new Error("Reverse allocated payments before trashing this invoice.");
+      // Keep the unique issued number and internal sequence reserved while recoverable.
+      const invoice = await tx.invoice.update({
+        where: { id: invoiceId, deletedAt: null }, data: { deletedAt: new Date() }
+      });
+      await tx.ledgerEntry.deleteMany({ where: { referenceId: invoiceId, referenceType: "INVOICE" } });
+      for (const item of existing.lineItems) {
+        if (item.productId) await StockService.recordChange({
+          productId: item.productId, type: StockLogType.ADD, quantityChange: Number(item.qty),
+          referenceId: invoiceId, notes: "Trashed invoice " + invoice.invoiceNo, tx
         });
-        if (fullInvoice) {
-            for (const item of fullInvoice.lineItems) {
-                if (item.productId) {
-                    await StockService.recordChange({
-                        productId: item.productId,
-                        type: StockLogType.ADD,
-                        quantityChange: Number(item.qty),
-                        referenceId: invoiceId,
-                        notes: `Invoice ${fullInvoice.invoiceNo} Trashed (Stock Restored)`,
-                        tx
-                    });
-                }
-            }
-        }
-    }, { timeout: 30000 });
-    
-    await recordAuditLog(db, {
-      userId,
-      action: "INVOICE_TRASHED",
-      entityType: "Invoice",
-      entityId: invoiceId,
-      details: { invoiceNo: invoice.invoiceNo }
-    });
-
-    return serializePrisma(invoice);
+      }
+      await recordAuditLog(tx, {
+        userId, action: "INVOICE_TRASHED", entityType: "Invoice", entityId: invoiceId,
+        details: { invoiceNo: invoice.invoiceNo }
+      });
+      return serializePrisma(invoice);
+    }, { timeout: 30000, isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   }
 
   async restoreInvoice(invoiceId: string, userId: string) {
-    const existing = await invoiceRepo.model.findUnique({
-      where: { id: invoiceId }
-    });
-    if (!existing) throw new Error("Invoice not found");
-
-    // Remove the -DEL- suffix if present
-    let originalInvoiceNo = existing.invoiceNo;
-    if (originalInvoiceNo.includes("-DEL-")) {
-      originalInvoiceNo = originalInvoiceNo.split("-DEL-")[0];
-    }
-
-    // Handle sequenceNumber restoration
-    // We try to restore to a positive one if it was negative, but we need to find a gap or just use the absolute value if it doesn't conflict
-    const restoredSequence = Math.abs(existing.sequenceNumber);
-    
-    // Check if the number or sequence is already taken
-    const conflict = await invoiceRepo.model.findFirst({
-      where: {
-        OR: [
-          { invoiceNo: originalInvoiceNo, deletedAt: null },
-          { sequenceNumber: restoredSequence, deletedAt: null }
-        ],
-        NOT: { id: invoiceId }
+    return db.$transaction(async tx => {
+      const existing = await tx.invoice.findUnique({ where: { id: invoiceId, deletedAt: { not: null } } });
+      if (!existing) throw new Error("Only a trashed invoice can be restored.");
+      // Older deletions replaced the sequence with a negative Unix timestamp.
+      let sequenceNumber = existing.sequenceNumber;
+      let invoiceNo = existing.invoiceNo;
+      if (sequenceNumber < 0) {
+        invoiceNo = invoiceNo.replace(/-DEL-\d+$/, "");
+        const latest = await tx.invoice.aggregate({ where: { sequenceNumber: { gt: 0 } }, _max: { sequenceNumber: true } });
+        sequenceNumber = (latest._max.sequenceNumber ?? 0) + 1;
       }
-    });
-
-    if (conflict) {
-      throw new Error(`Cannot restore: Invoice number ${originalInvoiceNo} or sequence ${restoredSequence} is already taken by another active invoice.`);
-    }
-
-    const invoice = await (invoiceRepo.model as any).update({
-      where: { id: invoiceId },
-      data: { 
-        deletedAt: null,
-        invoiceNo: originalInvoiceNo,
-        sequenceNumber: restoredSequence
-      },
-      include: { lineItems: true }
-    });
-
-    await (db as any).$transaction(async (tx: any) => {
-        // 1. Re-create Ledger Entry (Double Entry)
-        const clientAccount = await FinanceService.getPartyAccount(invoice.clientId, 'CLIENT');
-        const salesAccount = await FinanceService.getSystemAccount(AccountType.REVENUE);
-
-        if (clientAccount && salesAccount) {
-            await FinanceService.recordTransaction(tx, {
-                debitAccountId: clientAccount.id,
-                creditAccountId: salesAccount.id,
-                amount: invoice.grandTotal,
-                referenceType: 'INVOICE',
-                referenceId: invoice.id,
-                description: `Sales Invoice ${invoice.invoiceNo} (Restored)`,
-                date: invoice.date,
-            });
-        }
-
-        // 2. Trigger auto-adjustment
-        await AllocationService.consumeClientAdvance(tx, invoice.clientId, invoice.id);
-
-        // 3. Subtract Stock again
-        for (const item of (invoice as any).lineItems) {
-            if (item.productId) {
-                await StockService.recordChange({
-                    productId: item.productId,
-                    type: StockLogType.REMOVE,
-                    quantityChange: -Number(item.qty),
-                    referenceId: invoiceId,
-                    notes: `Invoice ${invoice.invoiceNo} Restored`,
-                    tx
-                });
-            }
-        }
-    }, { timeout: 30000 });
-
-    await recordAuditLog(db, {
-      userId,
-      action: "INVOICE_RESTORED",
-      entityType: "Invoice",
-      entityId: invoiceId,
-      details: { invoiceNo: invoice.invoiceNo }
-    });
-
-    return serializePrisma(invoice);
+      const invoice = await tx.invoice.update({
+        where: { id: invoiceId, deletedAt: { not: null } },
+        data: { deletedAt: null, invoiceNo, sequenceNumber },
+        include: { lineItems: true }
+      });
+      await FinanceService.postSale(tx, invoice);
+      await AllocationService.consumeClientAdvance(tx, invoice.clientId, invoiceId);
+      for (const item of invoice.lineItems) {
+        if (item.productId) await StockService.recordChange({
+          productId: item.productId, type: StockLogType.REMOVE, quantityChange: -Number(item.qty),
+          referenceId: invoiceId, notes: "Restored invoice " + invoiceNo, tx
+        });
+      }
+      await recordAuditLog(tx, {
+        userId, action: "INVOICE_RESTORED", entityType: "Invoice", entityId: invoiceId,
+        details: { invoiceNo }
+      });
+      return serializePrisma(invoice);
+    }, { timeout: 30000, isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   }
 
   async permanentlyDeleteInvoice(invoiceId: string, userId: string) {
-    // Audit before deletion
-    const invoice = await invoiceRepo.model.findUnique({ where: { id: invoiceId } });
-    if (invoice) {
-        await recordAuditLog(db, {
-            userId,
-            action: "INVOICE_PERMANENTLY_DELETED",
-            entityType: "Invoice",
-            entityId: invoiceId,
-            details: { invoiceNo: invoice.invoiceNo }
-        });
-    }
-
-    return await invoiceRepo.model.delete({
-      where: { id: invoiceId }
+    return db.$transaction(async tx => {
+      const invoice = await tx.invoice.delete({
+        where: { id: invoiceId, deletedAt: { not: null }, allocations: { none: {} }, payments: { none: {} } }
+      });
+      await recordAuditLog(tx, {
+        userId, action: "INVOICE_PERMANENTLY_DELETED", entityType: "Invoice", entityId: invoiceId,
+        details: { invoiceNo: invoice.invoiceNo }
+      });
+      return invoice;
     });
   }
 }

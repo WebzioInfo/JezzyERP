@@ -4,7 +4,7 @@ import { verifySessionVerified } from "@/lib/auth-server";
 import { FinanceService } from "@/features/billing/services/FinanceService";
 import { serializePrisma } from "@/utils/serialization";
 
-export async function GET(req: NextRequest) {
+export async function GET(_req: NextRequest) {
     try {
         const session = await verifySessionVerified();
         if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -31,7 +31,7 @@ export async function GET(req: NextRequest) {
             db.client.count({ where: { deletedAt: null, active: true } }),
             db.vendor.count({ where: { deletedAt: null, active: true } }),
             db.product.count({ where: { deletedAt: null, active: true } }),
-            
+
             // Today's Sales
             db.invoice.findMany({
                 where: {

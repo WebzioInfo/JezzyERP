@@ -1,5 +1,5 @@
 import { VendorRepository } from "../repositories/VendorRepository";
-import { db } from "@/db/prisma/client";
+
 
 const vendorRepo = new VendorRepository();
 

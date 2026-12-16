@@ -2,18 +2,9 @@ import { verifySessionCookie } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { formatCurrency } from "@/utils/financials";
-import { PaymentService } from "@/features/billing/services/PaymentService";
+
 import { db } from "@/db/prisma/client";
-import {
-  CreditCard,
-  Plus,
-  ArrowUpRight,
-  ArrowDownRight,
-  TrendingUp,
-  TrendingDown,
-  ChevronRight,
-  Users
-} from "lucide-react";
+import { Plus, ArrowUpRight, ArrowDownRight, ChevronRight, Users } from "lucide-react";
 import { Card, CardContent } from "@/ui/core/Card";
 import { Button } from "@/ui/core/Button";
 import { LiveSearch } from "@/components/common/LiveSearch";
@@ -60,7 +51,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
       const allocated = (inv as any).allocations.reduce((a: number, b: any) => a + Number(b.amount), 0);
       return sum + (Number(inv.grandTotal) - allocated);
   }, 0);
-  
+
   const outgoingCredit = purchases.reduce((sum: number, pur: any) => {
       const allocated = (pur as any).allocations.reduce((a: number, b: any) => a + Number(b.amount), 0);
       return sum + (Number(pur.grandTotal) - allocated);

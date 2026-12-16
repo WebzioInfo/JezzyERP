@@ -6,7 +6,7 @@ import { signupAction } from "@/features/auth/actions/auth";
 import { Input } from "@/ui/core/Input";
 import { Button } from "@/ui/core/Button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/ui/core/Card";
-import { Building2, Loader2, UserPlus, AlertCircle } from "lucide-react";
+import { Building2, UserPlus, AlertCircle } from "lucide-react";
 
 export default function SignupPage() {
   const [state, formAction, pending] = useActionState(

@@ -31,7 +31,7 @@ export interface PartyAccountSummary {
     currentBalance: number;
     netOutstanding: number;
     accountStatus: string;
-    
+
     // Turnover metrics
     totalTurnover: number;
     currentFyTurnover: number;
@@ -142,7 +142,7 @@ export class PartyAccountService {
         // 2. Fetch Double-Entry Account Record
         const account = await FinanceService.getPartyAccount(partyId, partyType);
         const openingBalance = account ? account.openingBalance.toNumber() : 0;
-        
+
         // Ledger Entries from Double-Entry System
         let ledgerEntries: any[] = [];
         if (account) {
@@ -230,7 +230,7 @@ export class PartyAccountService {
             ledgerEntries.forEach((entry: any) => {
                 const amount = Number(entry.amount || 0);
                 const isDebit = entry.debitAccountId === account?.id;
-                
+
                 // For Client (Receivable): Debit increases, Credit decreases
                 // For Supplier (Payable): Credit increases, Debit decreases
                 let debit = 0;
@@ -267,7 +267,7 @@ export class PartyAccountService {
 
             combinedEvents.sort((a, b) => a.date.getTime() - b.date.getTime());
 
-            combinedEvents.forEach((ev, idx) => {
+            combinedEvents.forEach((ev, _idx) => {
                 if (ev.type === 'DOC') {
                     const amt = Number(ev.doc.grandTotal || 0);
                     const docNo = ev.doc.invoiceNo || ev.doc.purchaseNo;
@@ -353,7 +353,7 @@ export class PartyAccountService {
                 const docDate = new Date(doc.date);
                 // Standard 30 days payment terms if not explicitly set
                 const dueDate = doc.dueDate ? new Date(doc.dueDate) : new Date(docDate.getTime() + 30 * 24 * 60 * 60 * 1000);
-                
+
                 const diffTime = now.getTime() - dueDate.getTime();
                 const daysOverdue = Math.max(0, Math.floor(diffTime / (1000 * 60 * 60 * 24)));
 
@@ -363,7 +363,7 @@ export class PartyAccountService {
                     totalCurrentDue += balanceDue;
                 }
 
-                const docNo = doc.invoiceNo || doc.purchaseNo;
+
                 const computedStatus = isClient
                     ? calculateInvoiceStatus({ grandTotal, isFinalized: doc.isFinalized ?? true, allocations: doc.allocations || [], dueDate })
                     : calculatePurchaseStatus({ grandTotal, isFinalized: doc.isFinalized ?? true, allocations: doc.allocations || [], dueDate });

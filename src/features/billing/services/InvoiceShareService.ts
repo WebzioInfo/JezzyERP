@@ -110,7 +110,7 @@ export class InvoiceShareService {
 
         const grandTotal = invoice.grandTotal.toNumber();
         const totalPaid = (invoice.allocations || []).reduce((sum, a) => sum + a.amount.toNumber(), 0);
-        const balanceDue = Math.max(0, grandTotal - totalPaid);
+        const balanceDue = Math.max(0, Math.round((grandTotal - totalPaid) * 100) / 100);
         const isFullyPaid = balanceDue <= 0.01;
 
         const invoiceDate = new Intl.DateTimeFormat("en-IN", {
@@ -137,7 +137,7 @@ export class InvoiceShareService {
         const cleanPhone = phoneValidation.valid ? phoneValidation.cleanPhone : null;
 
         const companyName = settings.companyName || "JEZZY ENTERPRISES";
-        const bankAccountName = (settings.bankAccountName || companyName).trim();
+
         const bankNameBranch = `${settings.bankName || 'FEDERAL BANK'}, ${settings.bankBranch || 'CHELARI'}`.trim();
         const bankAccountNo = (settings.bankAccountNo || '16470200011150').trim();
         const bankIfsc = (settings.bankIfsc || 'FDRL0001647').trim();
@@ -361,7 +361,7 @@ export class InvoiceShareService {
 
         if (!smtpHost || !smtpUser || !smtpPass) {
             const missingError = "SMTP email provider is not configured. Please set SMTP_HOST, SMTP_USER, and SMTP_PASS environment variables.";
-            
+
             await recordAuditLog(db, {
                 userId,
                 action: actionType === 'SHARE' ? 'SHARE_EMAIL' : 'FOLLOWUP_EMAIL',
@@ -432,7 +432,7 @@ export class InvoiceShareService {
             };
         } catch (err: any) {
             const errorMsg = err.message || "Failed to deliver email through SMTP server.";
-            
+
             await recordAuditLog(db, {
                 userId,
                 action: actionType === 'SHARE' ? 'SHARE_EMAIL' : 'FOLLOWUP_EMAIL',

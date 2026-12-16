@@ -3,14 +3,7 @@ import { verifySessionCookie } from "@/lib/auth";
 import { redirect, notFound } from "next/navigation";
 import { formatCurrency, fmtDate } from "@/utils/financials";
 import { Card, CardContent } from "@/ui/core/Card";
-import { 
-  ArrowLeft, 
-  ArrowUpRight, 
-  ArrowDownLeft, 
-  TrendingUp,
-  TrendingDown,
-  ArrowRightLeft
-} from "lucide-react";
+import { ArrowLeft, ArrowUpRight, ArrowDownLeft, TrendingUp, TrendingDown } from "lucide-react";
 import Link from "next/link";
 import { FinanceService } from "@/features/billing/services/FinanceService";
 import { cn } from "@/utils";
@@ -72,7 +65,7 @@ export default async function AccountDetailPage({ params }: PageProps) {
   const debitSum = entries
     .filter((e: any) => e.debitAccountId === id)
     .reduce((sum: number, e: any) => sum + Number(e.amount), 0);
-    
+
   const creditSum = entries
     .filter((e: any) => e.creditAccountId === id)
     .reduce((sum: number, e: any) => sum + Number(e.amount), 0);
@@ -164,7 +157,7 @@ export default async function AccountDetailPage({ params }: PageProps) {
                 entries.map((entry: any) => {
                   const isDebit = entry.debitAccountId === id;
                   const counterAccount = isDebit ? entry.creditAccount : entry.debitAccount;
-                  
+
                   return (
                     <TableRow key={entry.id}>
                       <TableCell className="font-medium text-slate-600 text-xs">

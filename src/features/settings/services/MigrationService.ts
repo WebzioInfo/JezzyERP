@@ -5,7 +5,7 @@ import { StockService, StockLogType } from "@/features/inventory/services/StockS
 import { FinanceService, AccountType } from "@/features/billing/services/FinanceService";
 import { AllocationService } from "@/features/billing/services/AllocationService";
 import { calculateBillingTotals, roundTo2 } from "@/utils/financials";
-import { serializePrisma } from "@/utils/serialization";
+
 
 // Custom error to propagate dry-run execution reports during transaction rollback
 export class DryRunRollback extends Error {
@@ -102,7 +102,7 @@ export class MigrationService {
           const row = data[i];
           try {
             const parsed = accountImportSchema.parse(row);
-            
+
             // Check uniqueness
             const existing = await tx.account.findUnique({
               where: { name: parsed.name }
@@ -257,7 +257,7 @@ export class MigrationService {
           const row = data[i];
           try {
             const parsed = stockImportSchema.parse(row);
-            
+
             const product = await tx.product.findFirst({
               where: { sku: parsed.sku, deletedAt: null }
             });
@@ -300,7 +300,7 @@ export class MigrationService {
           }
         }
 
-        for (const [key, groupRows] of groups.entries()) {
+        for (const [, groupRows] of groups.entries()) {
           const first = groupRows[0].parsed;
           const rowsList = groupRows.map(r => r.sourceRow).join(", ");
           try {
@@ -414,19 +414,7 @@ export class MigrationService {
             });
 
             // Ledger Posting
-            const clientAccount = await FinanceService.getPartyAccount(client.id, 'CLIENT', tx);
-            const salesAccount = await FinanceService.getSystemAccount(AccountType.REVENUE, tx);
-            if (!clientAccount || !salesAccount) throw new Error("Chart of Accounts accounts not initialized.");
-
-            await FinanceService.recordTransaction(tx, {
-              debitAccountId: clientAccount.id,
-              creditAccountId: salesAccount.id,
-              amount: invoice.grandTotal,
-              referenceType: 'INVOICE',
-              referenceId: invoice.id,
-              description: `Sales Invoice ${invoice.invoiceNo} (Imported)`,
-              date: invoice.date,
-            });
+            await FinanceService.postSale(tx, invoice);
 
             // Auto-consume advance and sync status
             await AllocationService.consumeClientAdvance(tx, client.id, invoice.id);
@@ -471,7 +459,7 @@ export class MigrationService {
           }
         }
 
-        for (const [key, groupRows] of groups.entries()) {
+        for (const [, groupRows] of groups.entries()) {
           const first = groupRows[0].parsed;
           const rowsList = groupRows.map(r => r.sourceRow).join(", ");
           try {
@@ -603,7 +591,7 @@ export class MigrationService {
           const row = data[i];
           try {
             const parsed = paymentImportSchema.parse(row);
-            
+
             let partyAccount = null;
             let clientId = null;
             let vendorId = null;
@@ -714,13 +702,13 @@ export class MigrationService {
         });
 
         const derivedStock = Number(purchaseSums._sum.qty || 0) - Number(invoiceSums._sum.qty || 0) + Number(manualSums._sum.quantityChange || 0);
-        
+
         const currentStock = await tx.stock.findUnique({ where: { productId: p.id } });
         const actualStock = currentStock ? Number(currentStock.quantity) : 0;
 
         if (Math.abs(derivedStock - actualStock) > 0.001) {
           stockDiscrepancies.push({ sku: p.sku, description: p.description, actual: actualStock, expected: derivedStock });
-          
+
           // Re-sync correct stock value
           await tx.stock.upsert({
             where: { productId: p.id },

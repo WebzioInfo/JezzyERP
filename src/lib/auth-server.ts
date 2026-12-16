@@ -21,7 +21,7 @@ export async function verifySessionVerified(): Promise<SessionPayload | null> {
         }
 
         return session;
-    } catch (error) {
+    } catch {
         return null;
     }
 }

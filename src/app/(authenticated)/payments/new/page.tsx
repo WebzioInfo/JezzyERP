@@ -1,14 +1,10 @@
 "use client";
 
+import { businessDate } from "@/features/billing/utils/exportDates";
 import { useSearchParams, useRouter } from "next/navigation";
 import { useState, useEffect, useActionState, Suspense } from "react";
 import { recordPaymentAction } from "@/features/billing/actions/billing";
-import {
-  ArrowLeft, CreditCard, Calendar, Hash, FileText,
-  Loader2, CheckCircle2, AlertCircle, Info, Users,
-  TrendingUp, Banknote, Smartphone, Building2, Receipt,
-  ShieldCheck, CircleDollarSign
-} from "lucide-react";
+import { ArrowLeft, CreditCard, Loader2, CheckCircle2, AlertCircle, Info, Users, Banknote, Smartphone, Building2, Receipt, ShieldCheck, CircleDollarSign } from "lucide-react";
 import Link from "next/link";
 import { formatCurrency } from "@/utils/financials";
 import { cn } from "@/utils";
@@ -46,7 +42,7 @@ function PaymentForm() {
             setInvoice(data);
             setSelectedClientId(data.clientId);
             const paid = data.allocations?.reduce((s: number, a: any) => s + Number(a.amount), 0) || 0;
-            setAmount(String(Math.max(0, Number(data.grandTotal) - paid)));
+            setAmount(String(Math.max(0, Math.round((Number(data.grandTotal) - paid) * 100) / 100)));
           }
         }
         const cRes = await fetch("/api/clients");
@@ -94,7 +90,7 @@ function PaymentForm() {
 
   const amountPaid = invoice?.allocations?.reduce((s: number, a: any) => s + Number(a.amount), 0) || 0;
   const grandTotal = invoice ? Number(invoice.grandTotal) : 0;
-  const balanceDue = grandTotal - amountPaid;
+  const balanceDue = Math.round((grandTotal - amountPaid) * 100) / 100;
   const enteredAmount = parseFloat(amount) || 0;
   const remainingAfter = balanceDue - enteredAmount;
   const willBeFullyPaid = enteredAmount >= balanceDue && balanceDue > 0;
@@ -194,6 +190,7 @@ function PaymentForm() {
                       name="amount"
                       step="0.01"
                       min="0.01"
+                      max={invoiceId ? balanceDue : undefined}
                       required
                       value={amount}
                       onChange={(e) => setAmount(e.target.value)}
@@ -218,7 +215,9 @@ function PaymentForm() {
                         ? "bg-emerald-50 border-emerald-200 text-emerald-800"
                         : "bg-amber-50 border-amber-200 text-amber-800"
                     )}>
-                      {willBeFullyPaid ? (
+                      {enteredAmount > balanceDue ? (
+                        <span className="text-rose-800">Amount exceeds balance. Record the excess as a separate advance.</span>
+                      ) : willBeFullyPaid ? (
                         <><CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" /> Invoice will be fully settled as <span className="font-semibold">PAID</span></>
                       ) : (
                         <><Info className="w-4 h-4 shrink-0 text-amber-600" /> {formatCurrency(Math.max(0, remainingAfter))} remaining balance (<span className="font-semibold">PARTIAL</span>)</>
@@ -233,7 +232,7 @@ function PaymentForm() {
                     type="date"
                     name="paidAt"
                     required
-                    defaultValue={new Date().toISOString().split("T")[0]}
+                    defaultValue={businessDate()}
                     className="w-full h-10 px-3 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500"
                   />
                 </div>
@@ -300,7 +299,7 @@ function PaymentForm() {
 
             <Button
               type="submit"
-              disabled={pending || !amount || parseFloat(amount) <= 0}
+              disabled={pending || (!!invoiceId && (!invoice || enteredAmount > balanceDue)) || !amount || parseFloat(amount) <= 0}
               className="w-full h-10 text-sm font-semibold"
             >
               {pending ? (

@@ -2,7 +2,7 @@ import { db } from "@/db/prisma/client";
 import { verifySessionCookie } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { formatCurrency, fmtDate, getBusinessLabel } from "@/utils/financials";
-import { Card, CardContent } from "@/ui/core/Card";
+import { Card } from "@/ui/core/Card";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/ui/core/Table";
 import { 
   ArrowUpRight, 

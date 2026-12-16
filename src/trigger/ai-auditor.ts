@@ -42,13 +42,13 @@ export const aiInvoiceAudit = task({
         return { riskScore: highValueInvoices.length * 10, actionsTaken: 0, status: "INCOMPLETE_CONFIG" };
       }
 
-      const composio = new Composio({ apiKey });
-      
+      new Composio({ apiKey });
+
       // Intent: Audit each invoice and prepare a summary
       for (const inv of highValueInvoices) {
          // Placeholder for AI Analysis logic
          logger.info(`AI Analysis Plan: Monitoring payment history for ${inv.client.name} regarding invoice ${inv.invoiceNo}`);
-         
+
          // Future: session = await composio.sessions.create({ user_id: "admin_1", toolkits: ["slack", "gmail"] });
          // Future: await session.execute("SLACK_POST_MESSAGE", { channel: "finance-alerts", text: `Alert: High-value invoice ${inv.invoiceNo} is ${inv.status}.` });
       }

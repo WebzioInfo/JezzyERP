@@ -4,7 +4,7 @@ import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/ui/core/Button";
 import { formatCurrency } from "@/utils/financials";
-import { CheckCircle2, AlertCircle, ShoppingCart, Info, ArrowRight, Zap, Target } from "lucide-react";
+import { CheckCircle2, AlertCircle, Info, ArrowRight, Target } from "lucide-react";
 import { useTransactionStore, useTransactionTotals } from "@/lib/store/transactionStore";
 import { PurchaseDetailsCard } from "./PurchaseDetailsCard";
 import { TransactionTable } from "@/ui/core/TransactionTable";
@@ -27,6 +27,7 @@ export function PurchaseEngine({ vendors, products, initialData }: PurchaseEngin
 
     // Initialize store
     useEffect(() => {
+        const store = useTransactionStore.getState();
         store.reset();
         store.setMode("PURCHASE");
         if (initialData) {

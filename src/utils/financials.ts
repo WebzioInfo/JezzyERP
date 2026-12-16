@@ -66,10 +66,10 @@ export function calculateBillingTotals(
 ): BillingTotals {
     const totals = items.reduce((acc, item) => {
         const { amount, taxAmount } = calculateItemTotals(item.qty, item.rate, item.taxPercent);
-        
+
         acc.subTotal = roundTo2(acc.subTotal + amount);
         acc.taxTotal = roundTo2(acc.taxTotal + taxAmount);
-        
+
         return acc;
     }, { subTotal: 0, taxTotal: 0, grandTotal: 0 });
 
@@ -79,9 +79,9 @@ export function calculateBillingTotals(
 
     totals.subTotal = roundTo2(totals.subTotal + fAmount);
     totals.taxTotal = roundTo2(totals.taxTotal + fTax);
-    const rawGrandTotal = totals.subTotal + totals.taxTotal;
+    const rawGrandTotal = roundTo2(totals.subTotal + totals.taxTotal);
     totals.grandTotal = Math.round(rawGrandTotal);
-    
+
     // Add roundOff property
     (totals as any).roundOff = roundTo2(totals.grandTotal - rawGrandTotal);
 
@@ -93,7 +93,7 @@ export function calculateBillingTotals(
  */
 export function numberToWords(num: number): string {
     if (num === 0) return "Zero Rupees Only";
-    
+
     // Split into Rupees and Paise
     const rupees = Math.floor(num);
     const paise = Math.round((num - rupees) * 100);
@@ -131,7 +131,7 @@ export function fmtDate(d: Date | string | null): string {
     if (!d) return "N/A";
     try {
         return new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(new Date(d));
-    } catch (e) {
+    } catch {
         return "Invalid Date";
     }
 }
@@ -185,7 +185,7 @@ export function getBusinessLabel(type: string | null | undefined, debitAccountTy
 export function calculatePartySummary(invoices: { total: number; paid: number }[], payments: { amount: number; allocated: number }[]) {
     const outstanding = roundTo2(invoices.reduce((sum, inv) => sum + (inv.total - inv.paid), 0));
     const advance = roundTo2(payments.reduce((sum, p) => sum + (p.amount - p.allocated), 0));
-    
+
     return {
         outstanding,
         advance,
@@ -205,4 +205,22 @@ export function getAccountLabel(type: string): string {
         'SUPPLIER': 'Supplier (Payable)',
     };
     return mapping[type] || type;
+}
+
+/** Apply the same document switches and rounding on screen and on the server. */
+export function pricedBill<T extends { qty: number; rate: number; taxPercent: number }>(bill: {
+    items: T[];
+    gstType: string;
+    isFreightCollect: boolean;
+    freightAmount: number;
+    freightTaxPercent: number;
+}) {
+    const exempt = bill.gstType === "NONE";
+    const items = bill.items.map(item => ({
+        ...item,
+        ...calculateItemTotals(item.qty, roundTo2(item.rate), exempt ? 0 : roundTo2(item.taxPercent))
+    }));
+    const freightAmount = bill.isFreightCollect ? roundTo2(bill.freightAmount) : 0;
+    const freightTaxPercent = bill.isFreightCollect && !exempt ? roundTo2(bill.freightTaxPercent) : 0;
+    return { items, freightAmount, freightTaxPercent, ...calculateBillingTotals(items, freightAmount, freightTaxPercent) };
 }

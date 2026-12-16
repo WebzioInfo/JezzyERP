@@ -4,7 +4,7 @@ import { useTransition, useState } from "react";
 import { repayLoanAction } from "@/features/billing/actions/LoanActions";
 import { useToast } from "@/context/ToastContext";
 import { Button } from "@/ui/core/Button";
-import { CheckCircle2, Loader2, Calendar, Banknote, Building2, X } from "lucide-react";
+import { CheckCircle2, Calendar, Banknote, Building2 } from "lucide-react";
 import { cn } from "@/utils";
 
 interface Props {
@@ -15,7 +15,7 @@ export function LoanRepayButton({ loanId }: Props) {
     const [isPending, startTransition] = useTransition();
     const { success, error } = useToast();
     const [showForm, setShowForm] = useState(false);
-    
+
     // Form state
     const [date, setDate] = useState(new Date().toISOString().split("T")[0]);
     const [method, setMethod] = useState<"BANK" | "CASH">("BANK");
@@ -47,7 +47,7 @@ export function LoanRepayButton({ loanId }: Props) {
     return (
         <div className="absolute inset-0 bg-white/95 backdrop-blur-xs p-6 flex flex-col justify-center items-center text-center animate-reveal z-20">
             <h4 className="text-sm font-black text-slate-800 uppercase tracking-widest mb-4">Settle Loan</h4>
-            
+
             <div className="w-full space-y-4 mb-6 text-left">
                 <div>
                     <label className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2 block ml-1">Repayment Date</label>

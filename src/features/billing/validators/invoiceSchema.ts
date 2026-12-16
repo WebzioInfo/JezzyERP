@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 export const invoiceLineItemSchema = z.object({
-    productId: z.string().optional(),
+    productId: z.string().nullish(),
     description: z.string().min(1, "Description is required"),
     hsn: z.string().optional(),
     qty: z.number().positive("Quantity must be greater than 0"),
@@ -17,8 +17,8 @@ export const invoiceLineItemSchema = z.object({
 
 export const invoiceSchema = z.object({
     clientId: z.string().min(1, "Please select a client"),
-    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Invalid date format"),
-    invoiceNo: z.string().optional(),
+    date: z.iso.date("Invalid calendar date"),
+    invoiceNo: z.string().trim().min(1).max(120).optional(),
     gstType: z.enum(["CGST_SGST", "IGST", "NONE"]),
 
     // Totals

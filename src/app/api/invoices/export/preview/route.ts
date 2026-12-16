@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifySessionVerified } from "@/lib/auth-server";
 import { db } from "@/db/prisma/client";
-import { startOfDay, endOfDay, subDays, startOfMonth, endOfMonth, subMonths } from "date-fns";
+import { exportDates } from "@/features/billing/utils/exportDates";
 
 export async function GET(req: NextRequest) {
     try {
@@ -18,25 +18,9 @@ export async function GET(req: NextRequest) {
 
         const where: any = { deletedAt: null };
 
-        // Date Filters
-        const now = new Date();
-        if (range === "today") {
-            where.date = { gte: startOfDay(now), lte: endOfDay(now) };
-        } else if (range === "yesterday") {
-            const yesterday = subDays(now, 1);
-            where.date = { gte: startOfDay(yesterday), lte: endOfDay(yesterday) };
-        } else if (range === "last7") {
-            where.date = { gte: subDays(now, 7) };
-        } else if (range === "last30") {
-            where.date = { gte: subDays(now, 30) };
-        } else if (range === "thisMonth") {
-            where.date = { gte: startOfMonth(now), lte: endOfMonth(now) };
-        } else if (range === "lastMonth") {
-            const lastMonth = subMonths(now, 1);
-            where.date = { gte: startOfMonth(lastMonth), lte: endOfMonth(lastMonth) };
-        } else if (range === "custom" && startDate && endDate) {
-            where.date = { gte: new Date(startDate), lte: new Date(endDate) };
-        }
+        const dates = exportDates(range, startDate, endDate);
+        if (dates === null) return NextResponse.json({ error: "Choose a valid date range." }, { status: 400 });
+        if (dates) where.date = dates;
 
         // Other Filters
         if (clientId) where.clientId = clientId;

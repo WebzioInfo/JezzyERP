@@ -1,12 +1,12 @@
 "use client";
 
 import React from "react";
-import { Plus, Trash2, Package, Tag, Hash, BadgePercent } from "lucide-react";
+import { Plus, Trash2, Package, Tag, Hash } from "lucide-react";
 import { Product } from "@/features/inventory/types";
 import { Button } from "@/ui/core/Button";
 import { Input } from "@/ui/core/Input";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/ui/core/Card";
-import { cn } from "@/utils";
+
+
 import { formatCurrency } from "@/utils/financials";
 import { InvoiceItem } from "@/hooks/useBillingEngine";
 import { CalculatedItem } from "@/utils/financials";
@@ -37,9 +37,7 @@ const LineItemRow = React.memo(({
 
     // Sync local state when item.qty changes from parent (e.g. initial load or bulk updates)
     React.useEffect(() => {
-        if (Number(localQty) !== item.qty) {
-            setLocalQty(item.qty.toString());
-        }
+        setLocalQty(previous => Number(previous) === item.qty ? previous : item.qty.toString());
     }, [item.qty]);
 
     return (

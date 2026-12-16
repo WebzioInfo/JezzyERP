@@ -36,7 +36,7 @@ export abstract class BaseRepository<T extends { id: string; deletedAt?: Date | 
     });
   }
 
-  async softDelete(id: string, userId?: string): Promise<T> {
+  async softDelete(id: string, _userId?: string): Promise<T> {
     return await this.model.update({
       where: { id },
       data: { 

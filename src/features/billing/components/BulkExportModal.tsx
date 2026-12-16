@@ -1,5 +1,7 @@
 "use client";
 
+import { downloadBills } from "../utils/billDownloads";
+
 import React, { useState, useEffect } from "react";
 import {
   Download, FileText, Zap,
@@ -30,6 +32,7 @@ const STATUS_OPTIONS = [
   { label: "All Statuses", value: "" },
   { label: "Draft", value: "DRAFT" },
   { label: "Sent", value: "SENT" },
+  { label: "Partially paid", value: "PARTIAL" },
   { label: "Paid", value: "PAID" },
   { label: "Overdue", value: "OVERDUE" },
 ];
@@ -64,11 +67,24 @@ export function BulkExportModal({ isOpen, onClose }: BulkExportModalProps) {
     }
   }, [isOpen]);
 
+  const invalidDates = range === "custom" && (!startDate || !endDate || startDate > endDate);
+  const [previewError, setPreviewError] = useState(false);
   useEffect(() => {
-    if (isOpen) {
-      fetchPreview();
+    let active = true;
+    setPreview(null);
+    setPreviewError(false);
+    if (!isOpen || invalidDates) {
+      setIsLoadingPreview(false);
+      return;
     }
-  }, [range, startDate, endDate, clientId, status, gstType, isOpen]);
+    setIsLoadingPreview(true);
+    const params = new URLSearchParams({ range, clientId, status, gstType, startDate, endDate });
+    apiClient.get("/api/invoices/export/preview?" + params.toString())
+      .then(res => { if (active) setPreview(res.data); })
+      .catch(() => { if (active) setPreviewError(true); })
+      .finally(() => { if (active) setIsLoadingPreview(false); });
+    return () => { active = false; };
+  }, [range, startDate, endDate, clientId, status, gstType, isOpen, invalidDates]);
 
   const fetchClients = async () => {
     try {
@@ -79,25 +95,8 @@ export function BulkExportModal({ isOpen, onClose }: BulkExportModalProps) {
     }
   };
 
-  const fetchPreview = async () => {
-    setIsLoadingPreview(true);
-    try {
-      const params = new URLSearchParams({ range, clientId, status, gstType });
-      if (range === "custom") {
-        params.append("startDate", startDate);
-        params.append("endDate", endDate);
-      }
-      const res = await apiClient.get(`/api/invoices/export/preview?${params.toString()}`);
-      setPreview(res.data);
-    } catch (err) {
-      console.error("Preview failed", err);
-    } finally {
-      setIsLoadingPreview(false);
-    }
-  };
-
   const handleExport = async () => {
-    if (!preview || preview.count === 0) {
+    if (invalidDates || isLoadingPreview || !preview || preview.count === 0) {
       error("No invoices found to export.");
       return;
     }
@@ -106,30 +105,10 @@ export function BulkExportModal({ isOpen, onClose }: BulkExportModalProps) {
     info(`Initiating export for ${preview.count} invoices...`);
 
     try {
-      const res = await fetch("/api/invoices/export", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          range, startDate, endDate, clientId, status, gstType, format
-        }),
-      });
-
-      if (!res.ok) throw new Error("Export failed");
-
-      const blob = await res.blob();
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `Invoices_Bulk_Export_${new Date().toISOString().split('T')[0]}.zip`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      window.URL.revokeObjectURL(url);
-
-      success("Export completed. Your ZIP file has been downloaded.");
+      success(await downloadBills({ range, startDate, endDate, clientId, status, gstType, format }));
       onClose();
-    } catch {
-      error("Failed to generate bulk export. Please try again.");
+    } catch (err) {
+      error(err instanceof Error ? err.message : "Failed to generate bulk export.");
     } finally {
       setIsExporting(false);
     }
@@ -143,6 +122,8 @@ export function BulkExportModal({ isOpen, onClose }: BulkExportModalProps) {
       maxWidth="max-w-2xl"
     >
       <div className="p-6 space-y-6">
+        {invalidDates && <p role="alert" className="text-sm text-amber-800">Choose both dates, with the end on or after the start.</p>}
+        {previewError && <p role="alert" className="text-sm text-red-700">Preview unavailable. Change the filters or reopen export to retry.</p>}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {/* Left Column: Filters */}
           <div className="space-y-4">
@@ -212,6 +193,7 @@ export function BulkExportModal({ isOpen, onClose }: BulkExportModalProps) {
                 >
                   <option value="">All Types</option>
                   <option value="CGST_SGST">State (CGST/SGST)</option>
+                  <option value="NONE">No GST</option>
                   <option value="IGST">Inter-State (IGST)</option>
                 </select>
               </div>
@@ -312,7 +294,7 @@ export function BulkExportModal({ isOpen, onClose }: BulkExportModalProps) {
             type="button"
             variant="primary"
             onClick={handleExport}
-            disabled={isExporting || !preview || preview.count === 0}
+            disabled={invalidDates || isLoadingPreview || isExporting || !preview || preview.count === 0}
             loading={isExporting}
           >
             <Download className="w-4 h-4 mr-1.5" />

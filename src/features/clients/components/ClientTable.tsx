@@ -10,7 +10,7 @@ import {
     TableHeader,
     TableRow
 } from "@/ui/core/Table";
-import { Mail, Trash2, Loader2, Search, Building2, UserMinus, AlertTriangle, Edit3, MapPin, Phone, Plus, X } from "lucide-react";
+import { Mail, Trash2, Loader2, Search, Building2, UserMinus, Edit3, MapPin, Phone, Plus, X } from "lucide-react";
 import { Button } from "@/ui/core/Button";
 import { Card, CardContent } from "@/ui/core/Card";
 import { deleteClientAction } from "@/features/clients/actions/clientActions";

@@ -33,9 +33,10 @@ export class PurchaseService {
       // 1. Fetch existing record for reversal
       const existing = await tx.purchase.findUnique({
         where: { id },
-        include: { lineItems: true }
+        include: { lineItems: true, allocations: true }
       });
-      if (!existing) throw new Error("Purchase record not found for update.");
+      if (existing?.allocations.length) throw new Error("Review supplier payments before editing this purchase.");
+      if (!existing || existing.deletedAt) throw new Error("Purchase record not found for update.");
 
       // 2. Reverse Previous Stock
       for (const item of existing.lineItems) {
@@ -81,6 +82,7 @@ export class PurchaseService {
         where: { id },
         data: {
           ...purchaseData,
+          status: isCashPurchase ? "PAID" : "RECEIVED",
           grandTotal: Math.round(Number(grandTotal)),
           lineItems: {
             create: items.map((item: any) => ({
@@ -137,7 +139,7 @@ export class PurchaseService {
       // 1. Financial Resolution
       const vendorAccount = await FinanceService.getPartyAccount(data.vendorId, 'SUPPLIER', tx);
       const purchaseSystemAccount = await FinanceService.getSystemAccount(AccountType.PURCHASE, tx);
-      
+
       if (!vendorAccount || !purchaseSystemAccount) {
         throw new Error("Financial setup incomplete: Supplier or Purchase accounts missing.");
       }
@@ -149,7 +151,7 @@ export class PurchaseService {
         sourceAccount = paymentMethod === 'CASH'
           ? await FinanceService.getSystemAccount(AccountType.CASH, tx)
           : await FinanceService.getSystemAccount(AccountType.BANK, tx);
-        
+
         if (!sourceAccount) throw new Error("Liquidity account not found for payment method.");
 
         // 2. Balance Guard (Level 2 Safety)
@@ -210,6 +212,7 @@ export class PurchaseService {
       const purchase = await tx.purchase.create({
         data: {
           ...purchaseData,
+          status: isCashPurchase ? "PAID" : "RECEIVED",
           grandTotal: Math.round(Number(grandTotal)),
           purchaseNo,
           sequenceNumber: nextSequence,
@@ -274,10 +277,11 @@ export class PurchaseService {
     return await db.$transaction(async (tx: Prisma.TransactionClient) => {
         const fullPurchase = await tx.purchase.findUnique({
             where: { id },
-            include: { lineItems: true }
+            include: { lineItems: true, allocations: true }
         });
 
-        if (!fullPurchase) throw new Error("Purchase not found");
+        if (fullPurchase?.allocations.length) throw new Error("Review supplier payments before deleting this purchase.");
+        if (!fullPurchase || fullPurchase.deletedAt) throw new Error("Purchase not found");
 
         // 1. Reverse Stock
         for (const item of fullPurchase.lineItems) {
@@ -303,16 +307,16 @@ export class PurchaseService {
 
         // 3. Soft Delete Purchase
         return await tx.purchase.update({
-            where: { id },
+            where: { id, deletedAt: null, allocations: { none: {} } },
             data: { deletedAt: new Date() }
         });
     }, { timeout: 30000 });
   }
 
-  async restorePurchase(id: string, userId: string) {
+  async restorePurchase(id: string, _userId: string) {
     return await db.$transaction(async (tx: Prisma.TransactionClient) => {
         const purchase = await tx.purchase.update({
-            where: { id },
+            where: { id, deletedAt: { not: null } },
             data: { deletedAt: null }
         });
 
@@ -335,20 +339,22 @@ export class PurchaseService {
                     });
                 }
             }
-            
-            // 2. Ledger entries are typically "reversed" on delete, so they should be "un-reversed" or re-recorded?
-            // Usually, standard ERP practice is to re-record or simply un-reverse if possible.
-            // For now, we'll leave it as re-recording would require the original logic again.
-            // Senior Expert Note: Restoration is rare, we'll keep it simple or log it.
+
+            const reversals = await tx.ledgerEntry.findMany({
+                where: { referenceType: "PURCHASE", referenceId: id, description: { endsWith: "(Purchase Deleted)" } },
+                select: { id: true }
+            });
+            if (!reversals.length) throw new Error("Missing purchase reversal. Reconcile this purchase before restoring.");
+            await tx.ledgerEntry.deleteMany({ where: { id: { in: reversals.map(row => row.id) } } });
         }
 
         return serializePrisma(purchase);
     }, { timeout: 30000 });
   }
 
-  async permanentlyDeletePurchase(id: string, userId: string) {
+  async permanentlyDeletePurchase(id: string, _userId: string) {
     return await db.purchase.delete({
-      where: { id }
+      where: { id, deletedAt: { not: null }, allocations: { none: {} }, payments: { none: {} } }
     });
   }
 }

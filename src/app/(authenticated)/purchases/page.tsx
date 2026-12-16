@@ -3,7 +3,7 @@ import { verifySessionCookie } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { PurchaseTable } from "@/features/procurement/components/PurchaseTable";
-import { Plus, Upload, ShoppingCart } from "lucide-react";
+import { Plus, Upload } from "lucide-react";
 import { formatCurrency } from "@/utils/financials";
 import { db } from "@/db/prisma/client";
 import { LiveSearch } from "@/components/common/LiveSearch";

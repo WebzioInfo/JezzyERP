@@ -2,14 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { 
-  Edit, 
-  Trash2, 
-  ExternalLink,
-  Loader2,
-  RefreshCw,
-  XCircle
-} from "lucide-react";
+import { Edit, Trash2, ExternalLink, Loader2, RefreshCw } from "lucide-react";
 import { Button } from "@/ui/core/Button";
 import { deleteQuotationAction, restoreQuotationAction, permanentlyDeleteQuotationAction } from "@/features/billing/actions/quotations";
 import { useToast } from "@/context/ToastContext";
@@ -43,7 +36,7 @@ export function QuotationListActions({ quotationId, isTrashed = false }: Quotati
         success(isTrashed ? "Proposal permanently deleted." : "Proposal moved to trash.");
         setShowConfirm(false);
       }
-    } catch (err) {
+    } catch {
       error("An unexpected error occurred.");
     } finally {
       setIsDeleting(false);
@@ -59,7 +52,7 @@ export function QuotationListActions({ quotationId, isTrashed = false }: Quotati
       } else {
         success("Proposal restored successfully.");
       }
-    } catch (err) {
+    } catch {
       error("An unexpected error occurred.");
     } finally {
       setIsRestoring(false);

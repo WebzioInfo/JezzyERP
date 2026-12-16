@@ -14,7 +14,9 @@ export function PDFPreview({ invoiceId }: PDFPreviewProps) {
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
+    const [retry, setRetry] = useState(0);
     useEffect(() => {
+        let active = true;
         let url: string | null = null;
 
         const loadPdf = async () => {
@@ -24,13 +26,15 @@ export function PDFPreview({ invoiceId }: PDFPreviewProps) {
                 const res = await apiClient.post("/api/invoices/download", { invoiceId }, {
                     responseType: 'blob'
                 });
+                if (!active) return;
                 url = URL.createObjectURL(res.data);
                 setPdfUrl(url);
             } catch (err: any) {
+                if (!active) return;
                 console.error("[PREVIEW_LOAD_ERROR]", err);
                 setError("Failed to generate PDF preview.");
             } finally {
-                setIsLoading(false);
+                if (active) setIsLoading(false);
             }
         };
 
@@ -39,16 +43,17 @@ export function PDFPreview({ invoiceId }: PDFPreviewProps) {
         }
 
         return () => {
+            active = false;
             if (url) URL.revokeObjectURL(url);
         };
-    }, [invoiceId]);
+    }, [invoiceId, retry]);
 
     if (isLoading) {
         return (
             <div className="w-full aspect-[1/1.4] bg-slate-50 flex items-center justify-center rounded-[2.5rem] border-2 border-dashed border-slate-200 animate-pulse">
                 <div className="flex flex-col items-center gap-3">
                     <Loader2 className="w-10 h-10 text-primary-500 animate-spin" />
-                    <p className="text-xs font-black uppercase tracking-widest text-slate-400 italic">Synchronizing Document...</p>
+                    <p className="text-xs font-black uppercase tracking-widest text-slate-400 italic">Loading invoice preview…</p>
                 </div>
             </div>
         );
@@ -60,7 +65,7 @@ export function PDFPreview({ invoiceId }: PDFPreviewProps) {
                 <div className="flex flex-col items-center gap-3">
                     <FileWarning className="w-10 h-10 text-red-500/50" />
                     <p className="text-[10px] font-black uppercase tracking-[0.2em] text-red-400">{error}</p>
-                    <Button variant="outline" size="sm" onClick={() => window.location.reload()} className="mt-4 rounded-xl text-[10px] uppercase tracking-widest font-black">Retry Terminal</Button>
+                    <Button variant="outline" size="sm" onClick={() => setRetry(value => value + 1)} className="mt-4 rounded-xl text-[10px] uppercase tracking-widest font-black">Retry preview</Button>
                 </div>
             </div>
         );

@@ -5,7 +5,7 @@ import { db } from "@/db/prisma/client";
 import { Prisma } from "@prisma/client";
 import { GoogleGenAI } from "@google/genai";
 import { StockService, StockLogType } from "@/features/inventory/services/StockService";
-import { FinanceService, AccountType } from "@/features/billing/services/FinanceService";
+import { FinanceService } from "@/features/billing/services/FinanceService";
 import { AllocationService } from "@/features/billing/services/AllocationService";
 import { calculateBillingTotals, roundTo2 } from "@/utils/financials";
 
@@ -445,19 +445,7 @@ export class OcrMigrationService {
     }
 
     // Ledger posting
-    const clientAccount = await FinanceService.getPartyAccount(client.id, 'CLIENT', tx);
-    const salesAccount = await FinanceService.getSystemAccount(AccountType.REVENUE, tx);
-    if (!clientAccount || !salesAccount) throw new Error("Chart of Accounts accounts not initialized.");
-
-    const entry = await FinanceService.recordTransaction(tx, {
-      debitAccountId: clientAccount.id,
-      creditAccountId: salesAccount.id,
-      amount: invoice.grandTotal,
-      referenceType: 'INVOICE',
-      referenceId: invoice.id,
-      description: `Sales Invoice ${invoice.invoiceNo} (OCR Seeding)`,
-      date: invoice.date,
-    });
+    const entry = await FinanceService.postSale(tx, invoice);
 
     // Write Ledger Entry Audit Trail Log
     await this.writeMigrationLog(

@@ -1,5 +1,7 @@
 "use client";
 
+import { downloadBills } from "../utils/billDownloads";
+
 import { useState, useTransition } from "react";
 import { markInvoiceSentAction, deleteInvoiceAction } from "@/features/billing/actions/billing";
 import { useToast } from "@/context/ToastContext";
@@ -96,25 +98,10 @@ export function InvoiceActions({
     const handleDownload = async () => {
         setIsDownloading(true);
         try {
-            const res = await fetchPDFBlob();
-
-            const disposition = (res.headers as any)["content-disposition"] || "";
-            const fileNameMatch = disposition.match(/filename="?([^"]+)"?/);
-            const fileName = fileNameMatch ? fileNameMatch[1] : `invoice-${invoiceId}.pdf`;
-
-            const url = URL.createObjectURL(res.data);
-            const a = document.createElement("a");
-            a.href = url;
-            a.download = fileName;
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-            URL.revokeObjectURL(url);
-
-            success("Invoice PDF downloaded successfully.");
+            success(await downloadBills({ invoiceId }));
         } catch (err: any) {
             console.error("[DOWNLOAD_ERROR]", err);
-            const errorMsg = err.response?.data?.error || "Failed to generate PDF. Please try again.";
+            const errorMsg = err.message || "Failed to generate PDF. Please try again.";
             error(errorMsg);
         } finally {
             setIsDownloading(false);
@@ -256,7 +243,7 @@ export function InvoiceActions({
                             </Button>
                         )}
 
-                        {!isPaid && status !== "DRAFT" && (
+                        {!isPaid && status !== "CANCELLED" && status !== "DRAFT" && (
                             <Link href={`/payments/new?invoiceId=${invoiceId}`}>
                                 <Button variant="primary" size="md">
                                     <CheckCircle2 className="w-3.5 h-3.5 mr-1.5" />
@@ -265,12 +252,12 @@ export function InvoiceActions({
                             </Link>
                         )}
 
-                        <Link href={`/invoices/${invoiceId}/edit`}>
+                        {!isPaid && status !== "CANCELLED" && <Link href={`/invoices/${invoiceId}/edit`}>
                             <Button variant="outline" size="md">
                                 <Edit className="w-3.5 h-3.5 mr-1.5 text-slate-500" />
                                 Edit Invoice
                             </Button>
-                        </Link>
+                        </Link>}
 
                         <Button
                             variant="outline"
@@ -287,9 +274,9 @@ export function InvoiceActions({
                         variant="ghost"
                         size="icon"
                         onClick={handleTrash}
-                        disabled={isPending}
+                        disabled={isPending || isPaid || status === "PARTIAL"}
                         className="text-slate-400 hover:text-red-600 hover:bg-red-50"
-                        title="Move to Trash"
+                        title={isPaid || status === "PARTIAL" ? "Reverse payments before moving to trash" : "Move to Trash"}
                         aria-label="Trash Invoice"
                     >
                         <Trash2 className="w-4 h-4" />

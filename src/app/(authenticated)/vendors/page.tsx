@@ -8,7 +8,7 @@ interface PageProps {
     searchParams: Promise<{ q?: string }>;
 }
 
-export default async function VendorsPage({ searchParams }: PageProps) {
+export default async function VendorsPage(_props: PageProps) {
     const session = await verifySessionCookie();
     if (!session) redirect("/login");
 

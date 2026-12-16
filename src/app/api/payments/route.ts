@@ -9,14 +9,15 @@ export async function POST(req: NextRequest) {
         if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
         const body = await req.json();
-        
-        if (!body.clientId) {
-            return NextResponse.json({ error: "clientId is required" }, { status: 400 });
+
+        const partyId = body.partyType === "SUPPLIER" ? body.vendorId : body.clientId;
+        if (!partyId) {
+            return NextResponse.json({ error: "Select a customer or supplier" }, { status: 400 });
         }
 
         const payment = await PaymentService.recordPayment({
             ...body,
-            partyId: body.partyId || body.clientId,
+            partyId,
             partyType: body.partyType || 'CLIENT',
             recordedBy: session.userId,
             paidAt: body.paidAt ? new Date(body.paidAt) : new Date()
@@ -28,7 +29,7 @@ export async function POST(req: NextRequest) {
     }
 }
 
-export async function GET(req: NextRequest) {
+export async function GET(_req: NextRequest) {
     try {
         const session = await verifySessionVerified();
         if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

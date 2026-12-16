@@ -4,7 +4,7 @@ import { useActionState } from "react";
 import { createProductAction, updateProductAction } from "@/features/inventory/actions/productActions";
 import { Input } from "@/ui/core/Input";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/ui/core/Card";
-import { PackagePlus, Tag, Landmark, IndianRupee, Layers, Save, X, Sparkles } from "lucide-react";
+import { PackagePlus, Tag, Landmark, IndianRupee, Layers, Save, Sparkles } from "lucide-react";
 import { useToast } from "@/context/ToastContext";
 
 interface ProductFormProps {
@@ -13,11 +13,11 @@ interface ProductFormProps {
     onCancel?: () => void;
 }
 
-export function ProductForm({ product, onSuccess, onCancel }: ProductFormProps) {
+export function ProductForm({ product, onSuccess, }: ProductFormProps) {
     const { success, error } = useToast();
     const isEdit = !!product;
 
-    const [state, formAction, pending] = useActionState(
+    const [, formAction, pending] = useActionState(
         async (prevState: any, formData: FormData) => {
             const res: any = isEdit
                 ? await updateProductAction(product.id, formData)

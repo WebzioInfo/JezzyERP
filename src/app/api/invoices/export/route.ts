@@ -4,7 +4,7 @@ import { db } from "@/db/prisma/client";
 import { InvoicePdfService, ExportFormat } from "@/features/billing/services/InvoicePdfService";
 import archiver from "archiver";
 import { PassThrough } from "stream";
-import { startOfDay, endOfDay, subDays, startOfMonth, endOfMonth, subMonths } from "date-fns";
+import { businessDate, exportDates } from "@/features/billing/utils/exportDates";
 
 export async function POST(req: NextRequest) {
     try {
@@ -26,28 +26,15 @@ export async function POST(req: NextRequest) {
         const where: any = { deletedAt: null };
 
         // 1. If explicit invoiceIds provided (e.g. bulk table selection)
-        if (invoiceIds && Array.isArray(invoiceIds) && invoiceIds.length > 0) {
+        if (invoiceIds !== undefined) {
+            if (!Array.isArray(invoiceIds) || !invoiceIds.length || invoiceIds.some(id => typeof id !== "string" || !id)) {
+                return NextResponse.json({ error: "Select invoices to export." }, { status: 400 });
+            }
             where.id = { in: invoiceIds };
         } else {
-            // 2. Otherwise apply date and filter options
-            const now = new Date();
-            if (range === "today") {
-                where.date = { gte: startOfDay(now), lte: endOfDay(now) };
-            } else if (range === "yesterday") {
-                const yesterday = subDays(now, 1);
-                where.date = { gte: startOfDay(yesterday), lte: endOfDay(yesterday) };
-            } else if (range === "last7") {
-                where.date = { gte: subDays(now, 7) };
-            } else if (range === "last30") {
-                where.date = { gte: subDays(now, 30) };
-            } else if (range === "thisMonth") {
-                where.date = { gte: startOfMonth(now), lte: endOfMonth(now) };
-            } else if (range === "lastMonth") {
-                const lastMonth = subMonths(now, 1);
-                where.date = { gte: startOfMonth(lastMonth), lte: endOfMonth(lastMonth) };
-            } else if (range === "custom" && startDate && endDate) {
-                where.date = { gte: new Date(startDate), lte: new Date(endDate) };
-            }
+            const dates = exportDates(range, startDate, endDate);
+            if (dates === null) return NextResponse.json({ error: "Choose a valid date range." }, { status: 400 });
+            if (dates) where.date = dates;
 
             if (clientId) where.clientId = clientId;
             if (status) where.status = status;
@@ -69,18 +56,20 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: "No invoices found for the selected items" }, { status: 404 });
         }
 
+        let logId: string | undefined;
         // Audit / Export Log (gracefully ignore if schema doesn't support)
         try {
-            await (db as any).exportLog?.create({
+            const log = await db.exportLog.create({
                 data: {
                     userId: session.userId,
                     exportType: "INVOICE_ZIP",
                     format,
                     invoiceCount: invoices.length,
                     filters: where,
-                    status: "COMPLETED"
+                    status: "PROCESSING"
                 }
             });
+            logId = log.id;
         } catch (logErr) {
             console.warn("[EXPORT_LOG_WARN]", logErr);
         }
@@ -173,12 +162,16 @@ export async function POST(req: NextRequest) {
             archive.append(summaryLines.join("\n"), { name: "EXPORT_SUMMARY.txt" });
 
             await archive.finalize();
+            if (logId) await db.exportLog.update({
+                where: { id: logId },
+                data: { status: !failures.length ? "COMPLETED" : failures.length === invoices.length ? "FAILED" : "PARTIAL" }
+            }).catch(err => console.warn("[EXPORT_LOG_WARN]", err));
         })().catch((err) => {
             console.error("[ASYNC_ARCHIVE_ERROR]", err);
             stream.destroy(err);
         });
 
-        const dateStr = new Date().toISOString().split('T')[0];
+        const dateStr = businessDate();
         const zipFileName = invoiceIds ? `JEZZY_Bulk_Invoices_${dateStr}.zip` : `Invoices_Export_${dateStr}.zip`;
 
         return new Response(stream as any, {

@@ -3,7 +3,7 @@
 import { useClientForm } from "../hooks/useClientForm";
 import { Input } from "@/ui/core/Input";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/ui/core/Card";
-import { Building2, UserPlus, ShieldCheck, Mail, Phone, MapPin, Hash, Save, X } from "lucide-react";
+import { Building2, UserPlus, ShieldCheck, Mail, Phone, MapPin, Hash, Save } from "lucide-react";
 import { StateSelect } from "@/components/forms/StateSelect";
 
 interface ClientFormProps {
@@ -12,7 +12,7 @@ interface ClientFormProps {
     onCancel?: () => void;
 }
 
-export function ClientForm({ client, onSuccess, onCancel }: ClientFormProps) {
+export function ClientForm({ client, onSuccess, }: ClientFormProps) {
     const { formAction, pending, isEdit } = useClientForm(client, onSuccess);
 
     return (

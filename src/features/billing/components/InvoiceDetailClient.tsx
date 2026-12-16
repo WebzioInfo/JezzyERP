@@ -30,7 +30,7 @@ function StatSmall({ label, value, highlight }: { label: string; value: React.Re
 export function InvoiceDetailClient({ invoice }: InvoiceDetailClientProps) {
     const grandTotal = Number(invoice.grandTotal || 0);
     const totalPaid = invoice.allocations?.reduce((sum: number, a: any) => sum + Number(a.amount || 0), 0) || 0;
-    const balanceDue = grandTotal - totalPaid;
+    const balanceDue = Math.round((grandTotal - totalPaid) * 100) / 100;
 
     return (
         <div className="max-w-4xl mx-auto space-y-6">
@@ -42,8 +42,8 @@ export function InvoiceDetailClient({ invoice }: InvoiceDetailClientProps) {
             </div>
 
             {/* ── Document Preview ── */}
-            <div className="border border-slate-200 rounded-xl overflow-hidden bg-slate-100/50 shadow-xs">
-                <InvoicePreview invoice={invoice} />
+            <div className="border border-slate-200 rounded-xl overflow-x-auto bg-slate-100/50 shadow-xs">
+                <div className="min-w-[720px]"><InvoicePreview invoice={invoice} /></div>
             </div>
 
             {/* ── Quick Stats Footer ── */}

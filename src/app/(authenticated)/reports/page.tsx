@@ -4,26 +4,8 @@ import { redirect } from "next/navigation";
 import { formatCurrency } from "@/utils/financials";
 import { FinanceService } from "@/features/billing/services/FinanceService";
 import { cn } from "@/utils/index";
-import {
-   Card,
-   CardContent,
-   CardHeader,
-   CardTitle,
-   CardDescription
-} from "@/ui/core/Card";
-import {
-   BarChart3,
-   TrendingUp,
-   TrendingDown,
-   PieChart,
-   ArrowRight,
-   FileText,
-   Calendar,
-   Users,
-   Receipt,
-   Wallet,
-   Activity
-} from "lucide-react";
+import { Card, CardContent } from "@/ui/core/Card";
+import { BarChart3, TrendingUp, TrendingDown, PieChart, ArrowRight, FileText, Users, Receipt, Wallet } from "lucide-react";
 import Link from "next/link";
 import { ReportFilters } from "./ReportFilters";
 import { startOfDay, endOfDay, subDays, startOfMonth, endOfMonth, subMonths } from "date-fns";

@@ -26,7 +26,7 @@ async function migrate() {
     const cashAccount = await (db as any).account.findFirst({ where: { type: AccountType.CASH } });
     const bankAccount = await (db as any).account.findFirst({ where: { type: AccountType.BANK } });
     const revenueAccount = await (db as any).account.findFirst({ where: { type: AccountType.REVENUE } });
-    const purchaseAccount = await (db as any).account.findFirst({ where: { type: AccountType.PURCHASE } });
+    await (db as any).account.findFirst({ where: { type: AccountType.PURCHASE } });
 
     // 2. Create Accounts for all Clients
     const clients = await db.client.findMany({ where: { deletedAt: null } });

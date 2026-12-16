@@ -18,7 +18,7 @@ export function calculateInvoiceStatus(data: SettlementData): FinancialStatus {
     if (!data.isFinalized) return 'DRAFT';
 
     const totalAllocated = data.allocations.reduce((sum, a) => sum + Number(a.amount), 0);
-    const balanceDue = Number(data.grandTotal) - totalAllocated;
+    const balanceDue = Math.round((Number(data.grandTotal) - totalAllocated) * 100);
 
     if (balanceDue <= 0) return 'PAID';
     if (totalAllocated > 0) return 'PARTIAL';
@@ -36,7 +36,7 @@ export function calculatePurchaseStatus(data: SettlementData): FinancialStatus {
     if (!data.isFinalized) return 'DRAFT'; // Purchases usually start as 'RECEIVED' or similar
 
     const totalAllocated = data.allocations.reduce((sum, a) => sum + Number(a.amount), 0);
-    const balanceDue = Number(data.grandTotal) - totalAllocated;
+    const balanceDue = Math.round((Number(data.grandTotal) - totalAllocated) * 100);
 
     if (balanceDue <= 0) return 'PAID';
     if (totalAllocated > 0) return 'PARTIAL';
