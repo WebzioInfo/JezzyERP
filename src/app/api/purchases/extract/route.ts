@@ -28,6 +28,36 @@ export async function POST(req: NextRequest) {
         let text = "";
 
         if (file.type === "application/pdf") {
+            // Polyfill browser canvas/geometry globals required by pdfjs-dist in Node/serverless
+            if (typeof (globalThis as any).DOMMatrix === "undefined") {
+                (globalThis as any).DOMMatrix = class DOMMatrix {
+                    a = 1; b = 0; c = 0; d = 1; e = 0; f = 0;
+                    constructor() {}
+                    multiplySelf() { return this; }
+                    preMultiplySelf() { return this; }
+                    translateSelf() { return this; }
+                    scaleSelf() { return this; }
+                    rotateSelf() { return this; }
+                    invertSelf() { return this; }
+                    transformPoint(p: any) { return p; }
+                };
+            }
+            if (typeof (globalThis as any).Path2D === "undefined") {
+                (globalThis as any).Path2D = class Path2D {};
+            }
+            if (typeof (globalThis as any).ImageData === "undefined") {
+                (globalThis as any).ImageData = class ImageData {
+                    data: Uint8ClampedArray;
+                    width: number;
+                    height: number;
+                    constructor(w: number, h: number) {
+                        this.width = w;
+                        this.height = h;
+                        this.data = new Uint8ClampedArray(w * h * 4);
+                    }
+                };
+            }
+
             const { PDFParse } = await import('pdf-parse');
             const path = await import('path');
             const url = await import('url');

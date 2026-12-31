@@ -19,9 +19,10 @@ interface BillingEngineProps {
     products: Product[];
     mode?: "INVOICE" | "QUOTATION";
     initialData?: any;
+    defaultInvoiceNo?: string;
 }
 
-export function BillingEngine({ clients, products, mode = "INVOICE", initialData }: BillingEngineProps) {
+export function BillingEngine({ clients, products, mode = "INVOICE", initialData, defaultInvoiceNo }: BillingEngineProps) {
     const router = useRouter();
     const [isPending, setIsPending] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -39,6 +40,8 @@ export function BillingEngine({ clients, products, mode = "INVOICE", initialData
         store.setMode(mode);
         if (initialData) {
             store.initialize(initialData);
+        } else if (defaultInvoiceNo && mode === "INVOICE") {
+            store.setField("invoiceNo", defaultInvoiceNo);
         }
 
         // Resell Workflow: Handle data from Procurement Page

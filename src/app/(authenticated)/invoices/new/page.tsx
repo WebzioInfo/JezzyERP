@@ -6,6 +6,7 @@ import { Card, CardTitle } from "@/ui/core/Card";
 import { FileText, Users } from "lucide-react";
 import { ClientService } from "@/features/clients/services/ClientService";
 import { ProductService } from "@/features/inventory/services/ProductService";
+import { db } from "@/db/prisma/client";
 import Link from "next/link";
 import { Button } from "@/ui/core/Button";
 
@@ -14,7 +15,7 @@ export default async function NewInvoicePage() {
     if (!session) redirect("/login");
 
     // Parallel fetch relations needed for the invoice dropdowns via services
-    const [clients, products] = await Promise.all([
+    const [clients, products, settings] = await Promise.all([
         ClientService.getAllActive(undefined, {
             id: true, name: true, gst: true, email: true, phone: true, 
             address1: true, address2: true, state: true, pinCode: true
@@ -22,8 +23,33 @@ export default async function NewInvoicePage() {
         ProductService.getAllActive({
             id: true, sku: true, description: true, hsn: true, 
             gstRate: true, unit: true, sellingRate: true, qtyPerBox: true
-        })
+        }),
+        db.companySetting.findFirst({ select: { invoicePrefix: true } }),
     ]);
+
+    // Compute the next auto-generated invoice number so it is visible immediately
+    const prefix = settings?.invoicePrefix || "B2B";
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = now.getMonth();
+    const fyStartYear = month >= 3 ? year : year - 1;
+    const fyEndYear = fyStartYear + 1;
+    const fy = `${String(fyStartYear).slice(-2)}-${String(fyEndYear).slice(-2)}`;
+
+    const existingInvoices = await db.invoice.findMany({
+        where: { invoiceNo: { contains: fy } },
+        select: { invoiceNo: true },
+    });
+
+    let maxSeq = 0;
+    for (const inv of existingInvoices) {
+        const match = inv.invoiceNo.match(/(?:JE[\/\-][A-Za-z0-9]+[\/\-]|\/)(\d+)(?:[\/\-]|$)/i);
+        if (match && match[1]) {
+            const num = parseInt(match[1], 10);
+            if (!isNaN(num) && num > maxSeq) maxSeq = num;
+        }
+    }
+    const nextInvoiceNo = `JE/${prefix}/${String(maxSeq + 1).padStart(2, "0")}/${fy}`;
 
     if (clients.length === 0) {
         return (
@@ -61,7 +87,11 @@ export default async function NewInvoicePage() {
             </div>
 
             <Suspense fallback={<div className="h-96 w-full animate-pulse bg-slate-100 rounded-xl" />}>
-                <BillingEngine clients={clients as any} products={products as any} />
+                <BillingEngine
+                    clients={clients as any}
+                    products={products as any}
+                    defaultInvoiceNo={nextInvoiceNo}
+                />
             </Suspense>
         </div>
     );

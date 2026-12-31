@@ -18,35 +18,40 @@ export function PurchasePageClient({ vendors, products }: PurchasePageClientProp
     const router = useRouter();
 
     const handleExtract = (data: any) => {
-        // Attempt to find matching vendor by GST
-        const matchingVendor = data.vendorGst 
-            ? vendors.find(v => v.gst?.toUpperCase() === data.vendorGst.toUpperCase())
+        const vendorGst = typeof data.vendorGst === "object" ? data.vendorGst?.value ?? "" : (data.vendorGst || "");
+        const invoiceNo = typeof data.invoiceNo === "object" ? data.invoiceNo?.value ?? "" : (data.invoiceNo || "");
+        const date = typeof data.date === "object" ? data.date?.value ?? "" : (data.date || "");
+
+        const matchingVendor = vendorGst
+            ? vendors.find(v => v.gst?.toUpperCase() === String(vendorGst).toUpperCase())
             : null;
 
-        // Map extracted items to the format usePurchaseEngine expects
-        const mappedItems = data.items.map((item: any) => {
-            // Find product from master catalog if mapped
+        const mappedItems = (data.items || []).map((item: any) => {
+            const description = typeof item.description === "object" ? item.description?.value ?? "" : (item.description || "");
+            const hsn = typeof item.hsn === "object" ? item.hsn?.value ?? "" : (item.hsn || "");
+            const qty = Number(typeof item.qty === "object" ? item.qty?.value ?? 0 : (item.qty || 0));
+            const rate = Number(typeof item.rate === "object" ? item.rate?.value ?? 0 : (item.rate || 0));
             const product = products.find(p => p.id === item.productId);
             return {
                 productId: item.productId || "",
-                description: item.description,
-                qty: item.qty,
-                rate: product ? Number(product.purchaseRate) : item.rate, // Use catalog rate if available
-                sellingRate: product ? Number(product.sellingRate) : item.rate * 1.1, // Auto-margin if resell
+                description,
+                qty,
+                rate: product ? Number(product.purchaseRate) : rate,
+                sellingRate: product ? Number(product.sellingRate) : rate * 1.1,
                 taxPercent: product ? Number(product.gstRate) : 18,
-                hsn: item.hsn || product?.hsn
+                hsn: hsn || product?.hsn || ""
             };
         });
 
         const extracted = {
             vendorId: matchingVendor?.id || "",
-            invoiceNo: data.invoiceNo,
-            date: data.date,
+            purchaseNo: invoiceNo,
+            invoiceNo,
+            date,
             lineItems: mappedItems
         };
 
-        if (data.mode === 'resell') {
-            // Store and redirect to Sales Invoice
+        if (data.mode === "resell") {
             sessionStorage.setItem("jezzy_resell_pack", JSON.stringify(extracted));
             router.push("/invoices/new?source=resell");
             return;
@@ -57,54 +62,51 @@ export function PurchasePageClient({ vendors, products }: PurchasePageClientProp
     };
 
     return (
-        <div className="space-y-10 max-w-7xl mx-auto pb-20">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+        <div className="space-y-5 max-w-6xl mx-auto pb-16">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-                    <h1 className="text-5xl font-black tracking-tight text-slate-900 font-display italic uppercase animate-in slide-in-from-left duration-700">
-                        Procure <span className="text-primary-600">Inventory</span>
+                    <h1 className="text-xl font-semibold tracking-tight text-slate-900">
+                        {mode === "upload" ? "New Purchase Bill" : "Log Purchase Bill"}
                     </h1>
-                    <p className="text-slate-500 mt-2 font-medium italic uppercase tracking-tighter animate-in slide-in-from-left duration-700 delay-100">
-                        {mode === "upload" 
-                            ? "Use AI Intelligence to extract supply chain data from your bills." 
-                            : "Fine-tune and commit the extracted inward supply record."}
+                    <p className="text-xs text-slate-500 mt-0.5">
+                        {mode === "upload"
+                            ? "Upload a vendor bill to extract line items automatically, or switch to manual entry."
+                            : "Review and save the vendor purchase bill to update inventory and ITC."}
                     </p>
                 </div>
 
-                <div className="flex gap-4 animate-in slide-in-from-right duration-700">
-                    {mode === "form" && (
-                        <Button 
-                            variant="ghost" 
+                <div className="flex items-center gap-2">
+                    {mode === "form" ? (
+                        <Button
+                            variant="outline"
+                            size="md"
                             onClick={() => setMode("upload")}
-                            className="h-14 truncate px-6 rounded-2xl font-black uppercase italic tracking-widest text-slate-400 hover:text-slate-900 transition-all flex items-center gap-2"
                         >
-                            <ArrowLeft size={16} />
-                            Restart AI Sync
+                            <ArrowLeft className="w-4 h-4 mr-1.5" />
+                            Upload Bill Instead
                         </Button>
-                    )}
-                    {mode === "upload" && (
-                        <Button 
-                            variant="ghost" 
+                    ) : (
+                        <Button
+                            variant="outline"
+                            size="md"
                             onClick={() => setMode("form")}
-                            className="h-14 truncate px-8 rounded-2xl font-black uppercase italic tracking-widest text-slate-400 hover:text-slate-900 transition-all flex items-center gap-2"
                         >
-                            <Sparkles size={16} className="text-primary-500" />
+                            <Sparkles className="w-4 h-4 mr-1.5 text-slate-500" />
                             Manual Entry
                         </Button>
                     )}
                 </div>
             </div>
 
-            <div className="animate-in fade-in zoom-in-95 duration-700 delay-200">
-                {mode === "upload" ? (
-                    <PurchaseUpload products={products} onExtract={handleExtract} />
-                ) : (
-                    <PurchaseEngine 
-                        vendors={vendors} 
-                        products={products} 
-                        initialData={extractedData} 
-                    />
-                )}
-            </div>
+            {mode === "upload" ? (
+                <PurchaseUpload products={products} onExtract={handleExtract} />
+            ) : (
+                <PurchaseEngine
+                    vendors={vendors}
+                    products={products}
+                    initialData={extractedData}
+                />
+            )}
         </div>
     );
 }

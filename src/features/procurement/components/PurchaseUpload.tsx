@@ -1,13 +1,12 @@
 "use client";
 
 import React, { useState } from "react";
-import { Upload, FileText, Loader2, Sparkles, CheckCircle2, ChevronRight, ShoppingCart, Repeat, PackagePlus } from "lucide-react";
+import { Upload, Loader2, Sparkles, CheckCircle2, ChevronRight, ShoppingCart, Repeat, PackagePlus } from "lucide-react";
 import { Button } from "@/ui/core/Button";
-import { Card } from "@/ui/core/Card";
+import { Card, CardContent } from "@/ui/core/Card";
 import { createQuickProductAction } from "@/features/inventory/actions/productActions";
 import { Input } from "@/ui/core/Input";
 import { useToast } from "@/context/ToastContext";
-
 
 interface ExtractedItem {
     description: string;
@@ -15,12 +14,24 @@ interface ExtractedItem {
     qty: number;
     rate: number;
     amount: number;
-    productId?: string; // Mapped product ID
+    productId?: string;
 }
 
 interface PurchaseUploadProps {
     products: any[];
     onExtract: (data: any) => void;
+}
+
+function unwrap(val: any): string {
+    if (val === null || val === undefined) return "";
+    if (typeof val === "object" && "value" in val) return String(val.value ?? "");
+    return String(val);
+}
+
+function unwrapNum(val: any): number {
+    if (val === null || val === undefined) return 0;
+    if (typeof val === "object" && "value" in val) return Number(val.value ?? 0) || 0;
+    return Number(val) || 0;
 }
 
 export function PurchaseUpload({ products, onExtract }: PurchaseUploadProps) {
@@ -30,7 +41,6 @@ export function PurchaseUpload({ products, onExtract }: PurchaseUploadProps) {
     const [isAddingProduct, setIsAddingProduct] = useState<number | null>(null);
     const { success, error, info } = useToast();
 
-    // Sync local products if prop changes
     React.useEffect(() => {
         setLocalProducts(products);
     }, [products]);
@@ -44,7 +54,7 @@ export function PurchaseUpload({ products, onExtract }: PurchaseUploadProps) {
         formData.append("file", file);
 
         try {
-            info("AI is analyzing your bill. Please wait...");
+            info("Analyzing your vendor bill...");
             const res = await fetch("/api/purchases/extract", {
                 method: "POST",
                 body: formData,
@@ -52,8 +62,30 @@ export function PurchaseUpload({ products, onExtract }: PurchaseUploadProps) {
 
             const result = await res.json();
             if (result.success) {
-                setExtractedData(result.data);
-                success("Bill extracted successfully! Please review the details.");
+                const raw = result.data || {};
+                const normalized = {
+                    ...raw,
+                    invoiceNo: unwrap(raw.invoiceNo),
+                    vendorGst: unwrap(raw.vendorGst),
+                    date: unwrap(raw.date),
+                    items: Array.isArray(raw.items)
+                        ? raw.items.map((item: any) => ({
+                            description: unwrap(item.description),
+                            hsn: unwrap(item.hsn),
+                            qty: unwrapNum(item.qty),
+                            rate: unwrapNum(item.rate),
+                            amount: unwrapNum(item.amount),
+                            productId: item.productId || "",
+                        }))
+                        : [],
+                };
+                setExtractedData(normalized);
+                const missingFields = !normalized.invoiceNo || !normalized.date || normalized.items.length === 0;
+                if (missingFields) {
+                    info("Partial data extracted. Some bill formats vary — please review and fill in any missing fields.");
+                } else {
+                    success("Bill extracted successfully. Please review the details.");
+                }
             } else {
                 error(result.error || "Failed to extract bill data.");
             }
@@ -62,10 +94,6 @@ export function PurchaseUpload({ products, onExtract }: PurchaseUploadProps) {
         } finally {
             setIsUploading(false);
         }
-    };
-
-    const handleConfirm = () => {
-        if (onExtract) onExtract(extractedData);
     };
 
     const handleQuickAdd = async (idx: number) => {
@@ -79,14 +107,13 @@ export function PurchaseUpload({ products, onExtract }: PurchaseUploadProps) {
                 hsn: item.hsn,
             });
 
-            if ('success' in res && res.success && 'product' in res) {
+            if ("success" in res && res.success && "product" in res) {
                 success(`"${item.description}" added to catalog.`);
                 setLocalProducts([...localProducts, res.product]);
 
-                // Update mapping
                 const newItems = [...extractedData.items];
                 newItems[idx].productId = res.product.id;
-                setExtractedData({...extractedData, items: newItems});
+                setExtractedData({ ...extractedData, items: newItems });
             } else {
                 error("Failed to add product to catalog.");
             }
@@ -99,213 +126,202 @@ export function PurchaseUpload({ products, onExtract }: PurchaseUploadProps) {
 
     if (extractedData) {
         return (
-            <Card className="p-10 border-0 shadow-2xl bg-white animate-in zoom-in-95 duration-500 overflow-hidden">
-                <div className="flex items-center justify-between mb-10 pb-6 border-b border-slate-100">
-                    <div className="flex items-center gap-4">
-                        <div className="w-12 h-12 rounded-2xl bg-emerald-50 flex items-center justify-center border border-emerald-100">
-                            <CheckCircle2 className="w-6 h-6 text-emerald-600" />
-                        </div>
-                        <div>
-                            <h3 className="text-2xl font-black italic tracking-tighter uppercase text-slate-900">Review Bill Data</h3>
-                            <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mt-1 italic">Extracted via AI Intelligence</p>
-                        </div>
+            <Card>
+                <div className="px-5 py-4 border-b border-slate-100 flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-center">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                    </div>
+                    <div>
+                        <h3 className="text-sm font-semibold text-slate-900">Review Extracted Bill Data</h3>
+                        <p className="text-xs text-slate-500">Verify the vendor bill number, date, and line items before saving.</p>
                     </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-12">
-                    <div className="space-y-4">
-                        <Input 
-                            label="Invoice No" 
-                            value={extractedData.invoiceNo} 
-                            onChange={(e) => setExtractedData({...extractedData, invoiceNo: e.target.value})}
+                <CardContent className="p-5 space-y-6">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <Input
+                            label="Vendor Bill / Invoice #"
+                            value={extractedData.invoiceNo}
+                            onChange={(e) => setExtractedData({ ...extractedData, invoiceNo: e.target.value })}
+                            placeholder="e.g. SUP/2026/001"
                         />
-                        <Input 
-                            label="Bill Date" 
+                        <Input
+                            label="Bill Date"
                             type="date"
-                            value={extractedData.date} 
-                            onChange={(e) => setExtractedData({...extractedData, date: e.target.value})}
+                            value={extractedData.date}
+                            onChange={(e) => setExtractedData({ ...extractedData, date: e.target.value })}
                         />
-                    </div>
-                    <div className="space-y-4">
-                        <Input 
-                            label="Vendor GST (Read-only)" 
-                            value={extractedData.vendorGst} 
+                        <Input
+                            label="Vendor GST (Read-only)"
+                            value={extractedData.vendorGst}
                             disabled
                         />
                     </div>
-                </div>
 
-                <div className="space-y-6">
-                    <div className="flex items-center gap-3">
-                        <ShoppingCart className="w-4 h-4 text-primary-600" />
-                        <h4 className="text-[10px] font-black uppercase tracking-[0.3em] text-slate-400 italic">Bill Items</h4>
-                    </div>
+                    <div className="space-y-3">
+                        <div className="flex items-center gap-2">
+                            <ShoppingCart className="w-4 h-4 text-slate-500" />
+                            <h4 className="text-xs font-semibold text-slate-700 uppercase tracking-wider">Bill Items</h4>
+                        </div>
 
-                    <div className="overflow-x-auto rounded-2xl border border-slate-100 shadow-sm">
-                        <table className="w-full text-left">
-                            <thead className="bg-slate-50 border-b border-slate-100">
-                                <tr>
-                                    <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-slate-500 italic">Description</th>
-                                    <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-slate-500 italic">Qty</th>
-                                    <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-slate-500 italic">Rate</th>
-                                    <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-slate-500 italic">Mapping</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-50">
-                                {extractedData.items.map((item: ExtractedItem, idx: number) => (
-                                    <tr key={idx} className="hover:bg-slate-50/50 transition-colors">
-                                        <td className="px-6 py-4">
-                                            <input 
-                                                className="w-full bg-transparent border-0 font-bold text-sm text-slate-800 focus:outline-none"
-                                                value={item.description}
-                                                onChange={(e) => {
-                                                    const newItems = [...extractedData.items];
-                                                    newItems[idx].description = e.target.value;
-                                                    setExtractedData({...extractedData, items: newItems});
-                                                }}
-                                            />
-                                        </td>
-                                        <td className="px-6 py-4">
-                                            <input 
-                                                className="w-20 bg-transparent border-0 font-bold text-sm text-slate-800 focus:outline-none"
-                                                type="number"
-                                                value={item.qty}
-                                                onChange={(e) => {
-                                                    const newItems = [...extractedData.items];
-                                                    newItems[idx].qty = parseFloat(e.target.value);
-                                                    setExtractedData({...extractedData, items: newItems});
-                                                }}
-                                            />
-                                        </td>
-                                        <td className="px-6 py-4">
-                                            <input 
-                                                className="w-24 bg-transparent border-0 font-bold text-sm text-slate-800 focus:outline-none"
-                                                type="number"
-                                                value={item.rate}
-                                                onChange={(e) => {
-                                                    const newItems = [...extractedData.items];
-                                                    newItems[idx].rate = parseFloat(e.target.value);
-                                                    setExtractedData({...extractedData, items: newItems});
-                                                }}
-                                            />
-                                        </td>
-                                        <td className="px-6 py-4">
-                                            <div className="flex items-center gap-2">
-                                                <select 
-                                                    className="flex-1 bg-slate-50 border border-slate-200 rounded-lg p-2 text-xs font-bold italic"
-                                                    value={item.productId || ""}
+                        <div className="overflow-x-auto rounded-lg border border-slate-200">
+                            <table className="w-full text-left text-sm">
+                                <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-500">
+                                    <tr>
+                                        <th className="px-4 py-2.5 font-medium">Description</th>
+                                        <th className="px-4 py-2.5 font-medium w-24">Qty</th>
+                                        <th className="px-4 py-2.5 font-medium w-28">Rate</th>
+                                        <th className="px-4 py-2.5 font-medium w-64">Catalog Mapping</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100 bg-white">
+                                    {extractedData.items.map((item: ExtractedItem, idx: number) => (
+                                        <tr key={idx} className="hover:bg-slate-50/60">
+                                            <td className="px-4 py-2.5">
+                                                <input
+                                                    className="w-full bg-transparent border border-transparent hover:border-slate-200 focus:border-slate-400 rounded px-2 py-1 text-sm text-slate-900 focus:outline-none"
+                                                    value={item.description}
                                                     onChange={(e) => {
                                                         const newItems = [...extractedData.items];
-                                                        newItems[idx].productId = e.target.value;
-                                                        setExtractedData({...extractedData, items: newItems});
+                                                        newItems[idx].description = e.target.value;
+                                                        setExtractedData({ ...extractedData, items: newItems });
                                                     }}
-                                                >
-                                                    <option value="">Select Catalog Item...</option>
-                                                    {localProducts.map(p => (
-                                                        <option key={p.id} value={p.id}>{p.description}</option>
-                                                    ))}
-                                                </select>
-
-                                                {!item.productId && (
-                                                    <Button 
-                                                        variant="ghost" 
-                                                        size="sm" 
-                                                        className="h-8 w-8 p-0 rounded-lg bg-primary-50 text-primary-600 hover:bg-primary-100"
-                                                        onClick={() => handleQuickAdd(idx)}
-                                                        disabled={isAddingProduct === idx}
+                                                />
+                                            </td>
+                                            <td className="px-4 py-2.5">
+                                                <input
+                                                    className="w-20 bg-transparent border border-transparent hover:border-slate-200 focus:border-slate-400 rounded px-2 py-1 text-sm text-slate-900 focus:outline-none tabular-nums"
+                                                    type="number"
+                                                    value={item.qty}
+                                                    onChange={(e) => {
+                                                        const newItems = [...extractedData.items];
+                                                        newItems[idx].qty = parseFloat(e.target.value) || 0;
+                                                        setExtractedData({ ...extractedData, items: newItems });
+                                                    }}
+                                                />
+                                            </td>
+                                            <td className="px-4 py-2.5">
+                                                <input
+                                                    className="w-24 bg-transparent border border-transparent hover:border-slate-200 focus:border-slate-400 rounded px-2 py-1 text-sm text-slate-900 focus:outline-none tabular-nums"
+                                                    type="number"
+                                                    value={item.rate}
+                                                    onChange={(e) => {
+                                                        const newItems = [...extractedData.items];
+                                                        newItems[idx].rate = parseFloat(e.target.value) || 0;
+                                                        setExtractedData({ ...extractedData, items: newItems });
+                                                    }}
+                                                />
+                                            </td>
+                                            <td className="px-4 py-2.5">
+                                                <div className="flex items-center gap-2">
+                                                    <select
+                                                        className="flex-1 h-8 rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-700 focus:outline-none focus:border-slate-400"
+                                                        value={item.productId || ""}
+                                                        onChange={(e) => {
+                                                            const newItems = [...extractedData.items];
+                                                            newItems[idx].productId = e.target.value;
+                                                            setExtractedData({ ...extractedData, items: newItems });
+                                                        }}
                                                     >
-                                                        {isAddingProduct === idx ? (
-                                                            <Loader2 className="w-4 h-4 animate-spin" />
-                                                        ) : (
-                                                            <PackagePlus className="w-4 h-4" />
-                                                        )}
-                                                    </Button>
-                                                )}
-                                            </div>
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
+                                                        <option value="">Map to product...</option>
+                                                        {localProducts.map((p) => (
+                                                            <option key={p.id} value={p.id}>{p.description}</option>
+                                                        ))}
+                                                    </select>
+                                                    {!item.productId && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleQuickAdd(idx)}
+                                                            disabled={isAddingProduct === idx}
+                                                            title="Add to product catalog"
+                                                            className="h-8 w-8 rounded-md border border-slate-200 flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-50 cursor-pointer shrink-0"
+                                                        >
+                                                            {isAddingProduct === idx ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <PackagePlus className="w-3.5 h-3.5" />}
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                    {extractedData.items.length === 0 && (
+                                        <tr>
+                                            <td colSpan={4} className="px-4 py-8 text-center text-xs text-slate-400">
+                                                No line items extracted. You can continue to the form and add them manually.
+                                            </td>
+                                        </tr>
+                                    )}
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
-                </div>
 
-                <div className="flex flex-col md:flex-row gap-4 mt-12 pt-8 border-t border-slate-100">
-                    <Button 
-                        onClick={handleConfirm}
-                        className="flex-1 h-14 rounded-2xl bg-slate-900 text-white font-black uppercase italic tracking-widest hover:scale-[1.02] active:scale-95 transition-all shadow-xl"
-                    >
-                        Save as Purchase
-                        <ChevronRight className="w-5 h-5 ml-2" />
-                    </Button>
-                    <Button 
-                        onClick={() => {
-                            if (onExtract) onExtract({...extractedData, mode: 'resell'});
-                        }}
-                        className="flex-1 h-14 rounded-2xl bg-primary-600 text-white font-black uppercase italic tracking-widest hover:scale-[1.02] active:scale-95 transition-all shadow-xl shadow-primary-500/20"
-                    >
-                        Create Sales Invoice (RESELL)
-                        <Sparkles className="w-5 h-5 ml-2" />
-                    </Button>
-                    <Button 
-                        variant="ghost"
-                        onClick={() => setExtractedData(null)}
-                        className="h-14 px-8 rounded-2xl font-black uppercase italic tracking-widest text-slate-400"
-                    >
-                        Discard
-                    </Button>
-                </div>
+                    <div className="flex flex-wrap items-center gap-3 pt-4 border-t border-slate-100">
+                        <Button
+                            variant="primary"
+                            size="md"
+                            onClick={() => onExtract({ ...extractedData, mode: "purchase" })}
+                        >
+                            <span>Continue as Purchase</span>
+                            <ChevronRight className="w-4 h-4 ml-1" />
+                        </Button>
+                        <Button
+                            variant="outline"
+                            size="md"
+                            onClick={() => onExtract({ ...extractedData, mode: "resell" })}
+                        >
+                            <Repeat className="w-4 h-4 mr-1.5" />
+                            <span>Create Sales Invoice (Resell)</span>
+                        </Button>
+                        <Button
+                            variant="ghost"
+                            size="md"
+                            onClick={() => setExtractedData(null)}
+                            className="ml-auto text-slate-500"
+                        >
+                            Discard
+                        </Button>
+                    </div>
+                </CardContent>
             </Card>
         );
     }
 
     return (
-        <Card className="relative overflow-hidden group shadow-2xl border-0 bg-white">
-            <div className="absolute inset-0 bg-linear-to-br from-primary-500/5 to-transparent pointer-events-none" />
-
-            <div className="p-16 text-center space-y-10">
-                <div className="mx-auto w-24 h-24 bg-primary-50 rounded-[2.5rem] flex items-center justify-center border-2 border-dashed border-primary-200 group-hover:bg-primary-100 group-hover:scale-110 transition-all duration-500 shadow-inner">
+        <Card className="border-dashed border-2 border-slate-200 bg-white">
+            <CardContent className="p-12 flex flex-col items-center justify-center text-center">
+                <div className="w-12 h-12 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center mb-4">
                     {isUploading ? (
-                        <Loader2 className="w-10 h-10 text-primary-600 animate-spin" />
+                        <Loader2 className="w-6 h-6 text-slate-700 animate-spin" />
                     ) : (
-                        <Upload className="w-10 h-10 text-primary-600" />
+                        <Upload className="w-6 h-6 text-slate-600" />
                     )}
                 </div>
 
-                <div className="space-y-4">
-                    <h2 className="text-4xl font-black italic tracking-tighter text-slate-900 font-display uppercase">
-                        AI Purchase <span className="text-primary-600">Sync</span>
-                    </h2>
-                    <p className="text-sm font-bold text-slate-400 uppercase tracking-widest max-w-sm mx-auto italic">
-                        Upload invoice images or PDFs to automate line-item extraction and inventory reconciliation.
-                    </p>
-                </div>
+                <h3 className="text-base font-semibold text-slate-900">
+                    {isUploading ? "Extracting bill details..." : "Upload Vendor Purchase Bill"}
+                </h3>
+                <p className="text-xs text-slate-500 mt-1 max-w-sm leading-relaxed">
+                    Upload a PDF or image (JPG, PNG) of the supplier&apos;s invoice to automatically extract the bill number, date, and line items.
+                </p>
 
-                <div className="relative group/input max-w-md mx-auto">
+                <label className="mt-6">
+                    <span className="inline-flex items-center justify-center rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-medium text-white shadow-xs hover:bg-slate-800 transition-colors cursor-pointer">
+                        <Sparkles className="w-4 h-4 mr-2" />
+                        {isUploading ? "Processing..." : "Select Bill File"}
+                    </span>
                     <input
                         type="file"
-                        accept="image/*,.pdf"
+                        className="hidden"
+                        accept=".pdf,image/*"
                         onChange={handleFileUpload}
                         disabled={isUploading}
-                        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
                     />
-                    <div className="flex items-center justify-center gap-4 px-8 py-5 bg-slate-900 text-white rounded-2xl font-black text-sm uppercase tracking-widest shadow-2xl group-hover/input:bg-primary-600 group-hover/input:scale-105 transition-all">
-                        {isUploading ? "Intelligence in Motion..." : "Process Invoice"}
-                        <Sparkles className="w-4 h-4" />
-                    </div>
-                </div>
+                </label>
 
-                <div className="flex items-center justify-center gap-10 pt-8 opacity-40">
-                    <div className="flex flex-col items-center">
-                        <FileText className="w-5 h-5 text-slate-400 mb-2" />
-                        <span className="text-[10px] font-black uppercase tracking-widest">Multi-Vendor Support</span>
-                    </div>
-                    <div className="flex flex-col items-center">
-                        <Repeat className="w-5 h-5 text-slate-400 mb-2" />
-                        <span className="text-[10px] font-black uppercase tracking-widest">Resell Mapping</span>
-                    </div>
-                </div>
-            </div>
+                <p className="text-[11px] text-slate-400 mt-4">
+                    Supports PDF, JPG, and PNG files
+                </p>
+            </CardContent>
         </Card>
     );
 }
