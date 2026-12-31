@@ -1,7 +1,7 @@
 import { db } from "@/db/prisma/client";
 import { Prisma } from "@prisma/client";
 export type LedgerTransactionType = 'PAYMENT_RECEIVED' | 'PAYMENT_MADE' | 'EXPENSE' | 'INVOICE' | 'PURCHASE' | 'FOUNDER_CONTRIBUTION' | 'FOUNDER_WITHDRAWAL' | 'TRANSFER';
-export type AccountType = 'CASH' | 'BANK' | 'CLIENT' | 'SUPPLIER' | 'EXPENSE' | 'PURCHASE' | 'REVENUE' | 'LOAN' | 'ADVANCE' | 'EQUITY';
+export type AccountType = 'CASH' | 'BANK' | 'CLIENT' | 'SUPPLIER' | 'EXPENSE' | 'PURCHASE' | 'REVENUE' | 'LOAN' | 'ADVANCE' | 'EQUITY' | 'GST_OUTPUT' | 'ROUNDING';
 export const AccountType = {
   CASH: 'CASH' as AccountType,
   BANK: 'BANK' as AccountType,
@@ -13,6 +13,8 @@ export const AccountType = {
   LOAN: 'LOAN' as AccountType,
   ADVANCE: 'ADVANCE' as AccountType,
   EQUITY: 'EQUITY' as AccountType,
+  GST_OUTPUT: 'GST_OUTPUT' as AccountType,
+  ROUNDING: 'ROUNDING' as AccountType,
 };
 
 export class FinanceService {

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { PurchaseTable } from "@/features/procurement/components/PurchaseTable";
 import { Plus, Upload } from "lucide-react";
 import { formatCurrency } from "@/utils/financials";
+import { serializePrisma } from "@/utils/serialization";
 import { db } from "@/db/prisma/client";
 import { LiveSearch } from "@/components/common/LiveSearch";
 import { Button } from "@/ui/core/Button";
@@ -95,7 +96,7 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
 
             {/* Main Listing Area */}
             <div className="w-full">
-                <PurchaseTable purchases={purchases} />
+                <PurchaseTable purchases={serializePrisma(purchases)} />
             </div>
         </div>
     );

@@ -60,8 +60,15 @@ export async function createPurchaseAction(formData: FormData) {
     const rawItems = formData.get("items") as string;
     const items = JSON.parse(rawItems);
 
+    const rawPurchaseNo = (formData.get("purchaseNo") || formData.get("invoiceNo") || "") as string;
+    const purchaseNo = rawPurchaseNo.trim();
+    if (!purchaseNo) {
+        throw new Error("Vendor invoice / bill number is required.");
+    }
+
     const data = {
         vendorId: formData.get("vendorId") as string,
+        purchaseNo,
         date: new Date(formData.get("date") as string),
         gstType: formData.get("gstType") as string,
         ewayBill: formData.get("ewayBill") as string,
@@ -89,8 +96,12 @@ export async function updatePurchaseAction(id: string, formData: FormData) {
     const rawItems = formData.get("items") as string;
     const items = JSON.parse(rawItems);
 
+    const rawPurchaseNo = (formData.get("purchaseNo") || formData.get("invoiceNo") || "") as string;
+    const purchaseNo = rawPurchaseNo.trim();
+
     const data = {
         vendorId: formData.get("vendorId") as string,
+        ...(purchaseNo ? { purchaseNo } : {}),
         date: new Date(formData.get("date") as string),
         gstType: formData.get("gstType") as string,
         ewayBill: formData.get("ewayBill") as string,

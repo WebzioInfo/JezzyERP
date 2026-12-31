@@ -76,10 +76,10 @@ export function PurchaseTable({ purchases, isTrashed = false }: PurchaseTablePro
                                 {new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric" }).format(new Date(purchase.date))}
                             </TableCell>
                             <TableCell className="text-right font-medium text-emerald-700 text-xs tabular-nums">
-                                {formatCurrency(purchase.taxTotal.toNumber())}
+                                {formatCurrency(Number(purchase.taxTotal ?? 0))}
                             </TableCell>
                             <TableCell className="text-right font-semibold text-slate-900 tabular-nums">
-                                {formatCurrency(purchase.grandTotal.toNumber())}
+                                {formatCurrency(Number(purchase.grandTotal ?? 0))}
                             </TableCell>
                             <TableCell className="text-right">
                                 <PurchaseListActions

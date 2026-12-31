@@ -159,13 +159,19 @@ export class PurchaseService {
         if (guard.level === 'BLOCK') throw new Error(guard.message);
       }
 
-      // 3. Sequence Generation
-      const now = new Date();
-      const month = now.getMonth();
-      const year = now.getFullYear();
-      const fyStartYear = month >= 3 ? year : year - 1;
-      const fyEndYear = fyStartYear + 1;
-      const fyStr = `${String(fyStartYear).slice(-2)}-${String(fyEndYear).slice(-2)}`;
+      // 3. Vendor Bill / Invoice Number & Internal Sequence
+      const purchaseNo = (purchaseData.purchaseNo || "").trim();
+      if (!purchaseNo) {
+        throw new Error("Vendor invoice / bill number is required.");
+      }
+
+      const duplicate = await tx.purchase.findFirst({
+        where: { purchaseNo },
+        select: { id: true }
+      });
+      if (duplicate) {
+        throw new Error(`A purchase bill with number "${purchaseNo}" already exists.`);
+      }
 
       const lastPurchase = await tx.purchase.findFirst({
         where: { sequenceNumber: { gt: 0 } },
@@ -173,40 +179,6 @@ export class PurchaseService {
         select: { sequenceNumber: true }
       });
       const nextSequence = (lastPurchase?.sequenceNumber || 0) + 1;
-
-      const existingPurchases = await tx.purchase.findMany({
-        where: {
-          purchaseNo: {
-            contains: fyStr
-          }
-        },
-        select: { purchaseNo: true }
-      });
-
-      let maxSeq = 0;
-      for (const p of existingPurchases) {
-        const match = p.purchaseNo.match(/(?:JE[\/\-]PUR[\/\-]|\/)(\d+)(?:[\/\-]|$)/i);
-        if (match && match[1]) {
-          const num = parseInt(match[1], 10);
-          if (!isNaN(num) && num > maxSeq) {
-            maxSeq = num;
-          }
-        }
-      }
-
-      let nextSeqNum = maxSeq + 1;
-      let purchaseNo = "";
-      while (true) {
-        const candidateNo = `JE/PUR/${String(nextSeqNum).padStart(2, '0')}/${fyStr}`;
-        const exists = await tx.purchase.findFirst({
-          where: { purchaseNo: candidateNo }
-        });
-        if (!exists) {
-          purchaseNo = candidateNo;
-          break;
-        }
-        nextSeqNum++;
-      }
 
       // 4. Create Purchase Record
       const purchase = await tx.purchase.create({
