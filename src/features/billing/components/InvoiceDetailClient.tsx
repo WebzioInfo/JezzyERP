@@ -37,7 +37,9 @@ export function InvoiceDetailClient({ invoice }: InvoiceDetailClientProps) {
             <div className="w-full">
                 <InvoiceActions 
                     invoiceId={invoice.id} 
-                    status={invoice.status} 
+                    status={invoice.status}
+                    invoiceNo={invoice.invoiceNo}
+                    clientName={invoice.billingName || invoice.client?.name || "CLIENT"}
                 />
             </div>
 

@@ -1,11 +1,12 @@
 export function invoiceFileName(invoiceNo: string, customer: string) {
-    // Keep the issued number, including its series, year and leading zeros.
-    // Content-Disposition's quoted filename must also be safe for Windows.
+    // Extract just the numeric sequence from invoice numbers like "JE/B2B/46/26-27" -> "46"
     const clean = (value: string) => value.trim().replace(/[^\w. -]/g, "-");
-    const number = clean(invoiceNo);
-    if (!number) throw new Error("Invoice number is missing");
+    const raw = invoiceNo.trim();
+    if (!raw) throw new Error("Invoice number is missing");
+    const seqMatch = raw.match(/(?:JE[\/\-][A-Za-z0-9]+[\/\-]|\/)(\d+)(?:[\/\-]|$)/i);
+    const shortNo = seqMatch ? seqMatch[1] : clean(raw);
     const client = clean(customer.trim().split(/\s+/)[0].toUpperCase()).slice(0, 50);
-    return `JEZZY_${number}_${client || 'CLIENT'}.pdf`;
+    return `JEZZY_${shortNo}_${client || 'CLIENT'}.pdf`;
 }
 
 export function splitTax(total: number) {

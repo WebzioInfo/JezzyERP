@@ -603,6 +603,7 @@ export class InvoicePdfService {
                     fontStyle: "bold",
                     lineWidth: 0.1,
                     halign: "center",
+                    valign: "middle",
                 },
                 bodyStyles: {
                     fontSize: 7.5,
@@ -705,6 +706,7 @@ export class InvoicePdfService {
                     fillColor: [255, 255, 255],
                     textColor: [0, 0, 0],
                     halign: "center",
+                    valign: "middle",
                     lineWidth: 0.1,
                     fontStyle: "bold"
                 },

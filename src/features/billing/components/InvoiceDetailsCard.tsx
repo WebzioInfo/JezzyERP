@@ -38,6 +38,7 @@ export function InvoiceDetailsCard({
 
     const [showAddresses, setShowAddresses] = useState(false);
     const [isUploading, setIsUploading] = useState(false);
+    const [showPkg, setShowPkg] = useState(true);
 
     return (
         <Card>
@@ -259,22 +260,41 @@ export function InvoiceDetailsCard({
                                 placeholder="PO reference, transport notes, delivery instructions..."
                             />
                         </div>
-                        <div className="col-span-1 flex items-end">
+                        <div className="col-span-1 flex items-end gap-2">
                             <button
                                 type="button"
                                 onClick={() => setField("isFreightCollect", !isFreightCollect)}
                                 className={cn(
-                                    "flex items-center justify-between gap-3 px-3.5 w-full h-10 rounded-lg border transition-colors cursor-pointer text-xs font-medium",
+                                    "flex items-center justify-between gap-2 px-3 flex-1 h-10 rounded-lg border transition-colors cursor-pointer text-xs font-medium",
                                     isFreightCollect 
                                         ? "bg-slate-900 border-slate-900 text-white shadow-xs" 
                                         : "bg-white border-slate-300 text-slate-700 hover:bg-slate-50"
                                 )}
                             >
-                                <div className="flex items-center gap-2">
-                                    <Truck size={15} />
+                                <div className="flex items-center gap-1.5">
+                                    <Truck size={14} />
                                     <span>Freight Collect</span>
                                 </div>
-                                {isFreightCollect ? <CheckSquare size={15} className="text-white" /> : <Square size={15} className="text-slate-400" />}
+                                {isFreightCollect ? <CheckSquare size={14} className="text-white" /> : <Square size={14} className="text-slate-400" />}
+                            </button>
+                            <button
+                                type="button"
+                                title="Toggle 'No. & Kind of Pkgs' column on PDF invoices"
+                                onClick={async () => {
+                                    const next = !showPkg;
+                                    setShowPkg(next);
+                                    const { togglePkgDetailsAction } = await import("@/features/settings/actions/settings");
+                                    await togglePkgDetailsAction(next);
+                                }}
+                                className={cn(
+                                    "flex items-center justify-between gap-2 px-3 flex-1 h-10 rounded-lg border transition-colors cursor-pointer text-xs font-medium",
+                                    showPkg
+                                        ? "bg-slate-900 border-slate-900 text-white shadow-xs"
+                                        : "bg-white border-slate-300 text-slate-700 hover:bg-slate-50"
+                                )}
+                            >
+                                <span className="truncate">Pkgs Col</span>
+                                {showPkg ? <CheckSquare size={14} className="text-white shrink-0" /> : <Square size={14} className="text-slate-400 shrink-0" />}
                             </button>
                         </div>
                     </div>

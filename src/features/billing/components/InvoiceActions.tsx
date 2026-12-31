@@ -14,19 +14,26 @@ import apiClient from "@/lib/apiClient";
 import { useConfirmStore } from "@/hooks/useConfirmStore";
 import { useRouter } from "next/navigation";
 import { InvoiceShareModal } from "./InvoiceShareModal";
+import { PdfDownloadPromptModal } from "./PdfDownloadPromptModal";
+import { invoiceFileName } from "../utils/invoiceFile";
 import { Button } from "@/ui/core/Button";
 
 interface InvoiceActionsProps {
     invoiceId: string;
     status: string;
+    invoiceNo?: string;
+    clientName?: string;
 }
 
 export function InvoiceActions({
     invoiceId,
-    status
+    status,
+    invoiceNo,
+    clientName
 }: InvoiceActionsProps) {
     const [isPending, startTransition] = useTransition();
     const [isDownloading, setIsDownloading] = useState(false);
+    const [showDownloadPrompt, setShowDownloadPrompt] = useState(false);
     const { success, error } = useToast();
     const { confirm } = useConfirmStore();
     const router = useRouter();
@@ -155,7 +162,7 @@ export function InvoiceActions({
                         <Button
                             variant="secondary"
                             size="md"
-                            onClick={handleDownload}
+                            onClick={() => setShowDownloadPrompt(true)}
                             disabled={isDownloading}
                             className="w-full"
                         >
@@ -291,6 +298,27 @@ export function InvoiceActions({
                 invoiceId={invoiceId}
                 actionType={modalConfig.actionType}
                 channel={modalConfig.channel}
+            />
+
+            {/* Folder Creation Prompt Modal */}
+            <PdfDownloadPromptModal
+                isOpen={showDownloadPrompt}
+                onClose={() => setShowDownloadPrompt(false)}
+                folderName={(() => {
+                    const now = new Date();
+                    const fyStart = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
+                    return `JEZZY_Invoices_FY_${fyStart}-${String(fyStart + 1).slice(-2)}`;
+                })()}
+                fileName={invoiceNo ? invoiceFileName(invoiceNo, clientName || "CLIENT") : `JEZZY_Invoice_${invoiceId.slice(-6).toUpperCase()}.pdf`}
+                isDownloading={isDownloading}
+                onDownload={async () => {
+                    await handleDownload();
+                    setShowDownloadPrompt(false);
+                }}
+                onForceDownload={async () => {
+                    await handleDownload();
+                    setShowDownloadPrompt(false);
+                }}
             />
         </div>
     );

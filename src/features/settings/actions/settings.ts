@@ -43,3 +43,23 @@ export async function updateCompanySettingsAction(formData: FormData) {
         return handleActionError(error);
     }
 }
+
+export async function togglePkgDetailsAction(showPkgDetails: boolean) {
+    const session = await verifySessionVerified();
+    if (!session) throw new Error("Unauthorized");
+
+    try {
+        const { db } = await import("@/db/prisma/client");
+        const existing = await db.companySetting.findFirst({ select: { id: true } });
+        if (!existing) return { error: "Company settings not found" };
+        await db.companySetting.update({
+            where: { id: existing.id },
+            data: { showPkgDetails },
+        });
+        revalidatePath("/settings");
+        revalidatePath("/invoices");
+        return { success: true, showPkgDetails };
+    } catch (error: any) {
+        return handleActionError(error);
+    }
+}
